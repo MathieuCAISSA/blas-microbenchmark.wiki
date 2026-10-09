@@ -1,0 +1,225 @@
+{
+  "version": "1.4.0",
+  "backend": "openblas",
+  "blas": "OpenBLAS 0.3.26 NO_LAPACKE DYNAMIC_ARCH NO_AFFINITY Haswell MAX_THREADS=64",
+  "verified": true,
+  "layout": "row",
+  "date": "2026-10-09T14:36:41Z",
+  "machine": {
+    "cpu": "Intel(R) Core(TM) Ultra 7 155U",
+    "logical_cpus": 14,
+    "numa_nodes": 1,
+    "caches": [
+      {"level": 1, "type": "data", "size_bytes": 49152},
+      {"level": 1, "type": "instruction", "size_bytes": 65536},
+      {"level": 2, "type": "unified", "size_bytes": 2097152},
+      {"level": 3, "type": "unified", "size_bytes": 12582912}
+    ],
+    "os": "Linux 6.6.87.1-microsoft-standard-WSL2 x86_64"
+  },
+  "routine": "dgemv",
+  "dim1_label": "Matrix dim1 (M)",
+  "dim2_label": "Matrix dim2 (N)",
+  "results": [
+    {
+      "thread_count": 1,
+      "dim1": 256,
+      "dim2": 256,
+      "time_s": 0.000007649,
+      "gflops": 17.136242,
+      "gbytes_per_s": 69.348230
+    },
+    {
+      "thread_count": 1,
+      "dim1": 256,
+      "dim2": 512,
+      "time_s": 0.000015285,
+      "gflops": 17.150035,
+      "gbytes_per_s": 69.136078
+    },
+    {
+      "thread_count": 1,
+      "dim1": 256,
+      "dim2": 1024,
+      "time_s": 0.000036598,
+      "gflops": 14.325592,
+      "gbytes_per_s": 57.638122
+    },
+    {
+      "thread_count": 1,
+      "dim1": 256,
+      "dim2": 2048,
+      "time_s": 0.000158579,
+      "gflops": 6.612326,
+      "gbytes_per_s": 26.578450
+    },
+    {
+      "thread_count": 1,
+      "dim1": 256,
+      "dim2": 4096,
+      "time_s": 0.000411552,
+      "gflops": 5.095716,
+      "gbytes_per_s": 20.472436
+    },
+    {
+      "thread_count": 1,
+      "dim1": 512,
+      "dim2": 256,
+      "time_s": 0.000011156,
+      "gflops": 23.498555,
+      "gbytes_per_s": 94.912131
+    },
+    {
+      "thread_count": 1,
+      "dim1": 512,
+      "dim2": 512,
+      "time_s": 0.000030240,
+      "gflops": 17.337566,
+      "gbytes_per_s": 69.756613
+    },
+    {
+      "thread_count": 1,
+      "dim1": 512,
+      "dim2": 1024,
+      "time_s": 0.000102235,
+      "gflops": 10.256527,
+      "gbytes_per_s": 41.186365
+    },
+    {
+      "thread_count": 1,
+      "dim1": 512,
+      "dim2": 2048,
+      "time_s": 0.000363401,
+      "gflops": 5.770903,
+      "gbytes_per_s": 23.151241
+    },
+    {
+      "thread_count": 1,
+      "dim1": 512,
+      "dim2": 4096,
+      "time_s": 0.000633957,
+      "gflops": 6.616070,
+      "gbytes_per_s": 26.528891
+    },
+    {
+      "thread_count": 1,
+      "dim1": 1024,
+      "dim2": 256,
+      "time_s": 0.000028791,
+      "gflops": 18.210451,
+      "gbytes_per_s": 73.482016
+    },
+    {
+      "thread_count": 1,
+      "dim1": 1024,
+      "dim2": 512,
+      "time_s": 0.000088807,
+      "gflops": 11.807357,
+      "gbytes_per_s": 47.460042
+    },
+    {
+      "thread_count": 1,
+      "dim1": 1024,
+      "dim2": 1024,
+      "time_s": 0.000209141,
+      "gflops": 10.027455,
+      "gbytes_per_s": 40.227330
+    },
+    {
+      "thread_count": 1,
+      "dim1": 1024,
+      "dim2": 2048,
+      "time_s": 0.000537490,
+      "gflops": 7.803501,
+      "gbytes_per_s": 31.274971
+    },
+    {
+      "thread_count": 1,
+      "dim1": 1024,
+      "dim2": 4096,
+      "time_s": 0.001212936,
+      "gflops": 6.915953,
+      "gbytes_per_s": 27.704334
+    },
+    {
+      "thread_count": 1,
+      "dim1": 2048,
+      "dim2": 256,
+      "time_s": 0.000105687,
+      "gflops": 9.921523,
+      "gbytes_per_s": 40.015517
+    },
+    {
+      "thread_count": 1,
+      "dim1": 2048,
+      "dim2": 512,
+      "time_s": 0.000211541,
+      "gflops": 9.913690,
+      "gbytes_per_s": 39.829026
+    },
+    {
+      "thread_count": 1,
+      "dim1": 2048,
+      "dim2": 1024,
+      "time_s": 0.000598174,
+      "gflops": 7.011846,
+      "gbytes_per_s": 28.115859
+    },
+    {
+      "thread_count": 1,
+      "dim1": 2048,
+      "dim2": 2048,
+      "time_s": 0.001157994,
+      "gflops": 7.244086,
+      "gbytes_per_s": 29.018789
+    },
+    {
+      "thread_count": 1,
+      "dim1": 2048,
+      "dim2": 4096,
+      "time_s": 0.002459885,
+      "gflops": 6.820325,
+      "gbytes_per_s": 27.307943
+    },
+    {
+      "thread_count": 1,
+      "dim1": 4096,
+      "dim2": 256,
+      "time_s": 0.000251160,
+      "gflops": 8.349865,
+      "gbytes_per_s": 33.668546
+    },
+    {
+      "thread_count": 1,
+      "dim1": 4096,
+      "dim2": 512,
+      "time_s": 0.000602333,
+      "gflops": 6.963431,
+      "gbytes_per_s": 27.969326
+    },
+    {
+      "thread_count": 1,
+      "dim1": 4096,
+      "dim2": 1024,
+      "time_s": 0.001159745,
+      "gflops": 7.233149,
+      "gbytes_per_s": 28.996167
+    },
+    {
+      "thread_count": 1,
+      "dim1": 4096,
+      "dim2": 2048,
+      "time_s": 0.002374739,
+      "gflops": 7.064867,
+      "gbytes_per_s": 28.293966
+    },
+    {
+      "thread_count": 1,
+      "dim1": 4096,
+      "dim2": 4096,
+      "time_s": 0.005233520,
+      "gflops": 6.411446,
+      "gbytes_per_s": 25.664568
+    }
+  ]
+}

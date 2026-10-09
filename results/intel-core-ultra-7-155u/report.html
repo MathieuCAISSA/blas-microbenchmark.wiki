@@ -1,0 +1,6094 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BLAS benchmark report</title>
+<style>
+/* Colours are the dataviz skill's reference palette, used as documented and
+ * validated there (adjacent CVD delta E >= 8 in both modes). Series take
+ * slots in a fixed order and keep them across the whole page: a series is
+ * the same colour in every chart. Text never wears a series colour. */
+:root {
+  color-scheme: light;
+  --page: #f9f9f7;
+  --surface: #fcfcfb;
+  --ink: #0b0b0b;
+  --ink-2: #52514e;
+  --muted: #898781;
+  --grid: #e1e0d9;
+  --axis: #c3c2b7;
+  --ring: rgba(11, 11, 11, 0.10);
+  --s1: #2a78d6; --s2: #eb6834; --s3: #1baf7a; --s4: #eda100;
+  --s5: #e87ba4; --s6: #008300; --s7: #4a3aa7; --s8: #e34948;
+  --h1: #cde2fb; --h2: #9ec5f4; --h3: #6da7ec; --h4: #3987e5; --h5: #256abf; --h6: #184f95; --h7: #0d366b;
+}
+@media (prefers-color-scheme: dark) {
+  :root:where(:not([data-theme="light"])) {
+    color-scheme: dark;
+    --page: #0d0d0d;
+    --surface: #1a1a19;
+    --ink: #ffffff;
+    --ink-2: #c3c2b7;
+    --muted: #898781;
+    --grid: #2c2c2a;
+    --axis: #383835;
+    --ring: rgba(255, 255, 255, 0.10);
+    --s1: #3987e5; --s2: #d95926; --s3: #199e70; --s4: #c98500;
+    --s5: #d55181; --s6: #008300; --s7: #9085e9; --s8: #e66767;
+    --h1: #0d366b; --h2: #184f95; --h3: #256abf; --h4: #3987e5; --h5: #6da7ec; --h6: #9ec5f4; --h7: #cde2fb;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --page: #0d0d0d;
+  --surface: #1a1a19;
+  --ink: #ffffff;
+  --ink-2: #c3c2b7;
+  --muted: #898781;
+  --grid: #2c2c2a;
+  --axis: #383835;
+  --ring: rgba(255, 255, 255, 0.10);
+  --s1: #3987e5; --s2: #d95926; --s3: #199e70; --s4: #c98500;
+  --s5: #d55181; --s6: #008300; --s7: #9085e9; --s8: #e66767;
+  --h1: #0d366b; --h2: #184f95; --h3: #256abf; --h4: #3987e5; --h5: #6da7ec; --h6: #9ec5f4; --h7: #cde2fb;
+}
+
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--page);
+  color: var(--ink);
+  font: 14px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+main { max-width: 1120px; margin: 0 auto; padding: 32px 16px 64px; }
+h1 { font-size: 24px; font-weight: 600; margin: 0 0 4px; }
+h2 { font-size: 18px; font-weight: 600; margin: 0; }
+h3 { font-size: 14px; font-weight: 600; margin: 0; }
+.sub { color: var(--ink-2); margin: 0; }
+.muted { color: var(--muted); }
+section { margin-top: 40px; }
+.section-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 16px; margin-bottom: 12px; }
+.section-head .sub { flex: 1 1 auto; }
+
+.card {
+  background: var(--surface);
+  border: 1px solid var(--ring);
+  border-radius: 8px;
+  padding: 16px;
+}
+.grid { display: grid; gap: 12px; }
+.tiles { grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
+.tile .label { color: var(--ink-2); font-size: 13px; }
+.tile .value { font-size: 24px; font-weight: 600; margin: 2px 0; }
+.tile .value small { font-size: 13px; font-weight: 400; color: var(--ink-2); }
+.tile .detail { color: var(--muted); font-size: 12px; }
+.charts { grid-template-columns: repeat(auto-fit, minmax(min(100%, 480px), 1fr)); }
+
+.controls { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; margin-bottom: 12px; }
+.controls label { color: var(--ink-2); }
+select {
+  font: inherit;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--axis);
+  border-radius: 6px;
+  padding: 2px 8px;
+}
+
+figure.chart { margin: 0; }
+figure.chart figcaption .sub { font-size: 13px; }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 8px 0 4px; padding: 0; list-style: none; color: var(--ink-2); font-size: 13px; }
+.legend li { display: flex; align-items: center; gap: 6px; }
+.key { display: inline-block; width: 16px; height: 2px; border-radius: 1px; }
+.swatch { display: inline-block; width: 10px; height: 10px; border-radius: 50%; }
+.plot { position: relative; }
+.plot svg { display: block; overflow: visible; }
+.plot svg:focus { outline: none; }
+.plot svg:focus-visible { outline: 2px solid var(--axis); outline-offset: 2px; border-radius: 4px; }
+svg text { font: 12px system-ui, -apple-system, "Segoe UI", sans-serif; }
+svg .tick { fill: var(--muted); font-variant-numeric: tabular-nums; }
+svg .axis-title { fill: var(--ink-2); }
+svg .gridline { stroke: var(--grid); stroke-width: 1; shape-rendering: crispEdges; }
+svg .axisline { stroke: var(--axis); stroke-width: 1; shape-rendering: crispEdges; }
+svg .marker-line { stroke: var(--axis); stroke-width: 1; shape-rendering: crispEdges; }
+svg .marker-label { fill: var(--muted); font-size: 11px; }
+svg .crosshair { stroke: var(--muted); stroke-width: 1; shape-rendering: crispEdges; }
+svg .line { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+svg .band { stroke: none; opacity: 0.10; }
+svg .dot { stroke: var(--surface); stroke-width: 2; }
+svg .dot.hollow { fill: var(--surface) !important; stroke-width: 2; }
+svg .end-label { fill: var(--ink-2); }
+/* The one dashed line on the page, and dashed on purpose: it is a
+ * projection (ideal scaling), not data and not a grid. */
+svg .ideal { fill: none; stroke-width: 1.5; stroke-dasharray: 4 4; opacity: 0.7; }
+svg .cell:focus { outline: none; }
+svg .cell.active { stroke: var(--ink); stroke-width: 2; }
+.heat { grid-column: 1 / -1; }
+.panels { display: flex; flex-wrap: wrap; gap: 16px 24px; }
+.panel h4 { font-size: 13px; font-weight: 600; margin: 8px 0 4px; display: flex; align-items: center; gap: 6px; }
+.scale { display: flex; align-items: center; gap: 6px; margin: 8px 0 0; color: var(--ink-2); font-size: 12px; }
+.scale .steps { display: flex; gap: 2px; }
+.scale .steps span { display: inline-block; width: 22px; height: 10px; border-radius: 2px; }
+.filters { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; margin-top: 16px; }
+.filters label { color: var(--ink-2); }
+
+.tooltip {
+  position: absolute;
+  pointer-events: none;
+  background: var(--surface);
+  border: 1px solid var(--ring);
+  border-radius: 6px;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
+  padding: 8px 10px;
+  font-size: 12px;
+  min-width: 140px;
+  z-index: 2;
+}
+.tooltip .head { color: var(--ink-2); margin-bottom: 4px; }
+.tooltip .row { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+.tooltip .row strong { font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; }
+.tooltip .row span.name { color: var(--ink-2); }
+
+.notes { margin: 12px 0 0; padding-left: 18px; color: var(--ink-2); font-size: 13px; }
+.notes li { margin: 2px 0; }
+.empty { color: var(--muted); font-size: 13px; margin: 8px 0 0; }
+
+table { border-collapse: collapse; width: 100%; font-size: 13px; }
+th, td { text-align: left; padding: 6px 10px; border-bottom: 1px solid var(--grid); white-space: nowrap; }
+th { color: var(--ink-2); font-weight: 600; }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+th button { all: unset; cursor: pointer; }
+th button:focus-visible { outline: 2px solid var(--axis); outline-offset: 2px; }
+.table-wrap { overflow-x: auto; }
+table.wrap th, table.wrap td { white-space: normal; vertical-align: top; }
+details > summary { cursor: pointer; font-weight: 600; }
+details[open] > summary { margin-bottom: 12px; }
+.problems { border-color: var(--s8); }
+</style>
+</head>
+<body>
+<main id="bmb-report"><p class="sub">Loading the results…</p></main>
+<script type="application/json" id="bmb-meta">{"generator": "bmb_report 1.4.0", "date": "2026-10-09T14:38:33Z"}</script>
+<script type="application/json" class="bmb-result">{"file": "results/ddot-blis-1.json", "result":
+{
+  "version": "1.4.0",
+  "backend": "blis",
+  "blas": "0.9.0",
+  "verified": true,
+  "date": "2026-10-09T14:36:09Z",
+  "machine": {
+    "cpu": "Intel(R) Core(TM) Ultra 7 155U",
+    "logical_cpus": 14,
+    "numa_nodes": 1,
+    "caches": [
+      {"level": 1, "type": "data", "size_bytes": 49152},
+      {"level": 1, "type": "instruction", "size_bytes": 65536},
+      {"level": 2, "type": "unified", "size_bytes": 2097152},
+      {"level": 3, "type": "unified", "size_bytes": 12582912}
+    ],
+    "os": "Linux 6.6.87.1-microsoft-standard-WSL2 x86_64"
+  },
+  "routine": "ddot",
+  "dim1_label": "Vector size",
+  "results": [
+    {
+      "thread_count": 1,
+      "dim1": 1024,
+      "time_s": 0.000000233,
+      "gflops": 8.785221,
+      "gbytes_per_s": 70.281767
+    },
+    {
+      "thread_count": 1,
+      "dim1": 2048,
+      "time_s": 0.000000387,
+      "gflops": 10.596172,
+      "gbytes_per_s": 84.769377
+    },
+    {
+      "thread_count": 1,
+      "dim1": 4096,
+      "time_s": 0.000001287,
+      "gflops": 6.365126,
+      "gbytes_per_s": 50.921009
+    },
+    {
+      "thread_count": 1,
+      "dim1": 8192,
+      "time_s": 0.000002594,
+      "gflops": 6.316499,
+      "gbytes_per_s": 50.531989
+    },
+    {
+      "thread_count": 1,
+      "dim1": 16384,
+      "time_s": 0.000006124,
+      "gflops": 5.350970,
+      "gbytes_per_s": 42.807757
+    },
+    {
+      "thread_count": 1,
+      "dim1": 32768,
+      "time_s": 0.000012462,
+      "gflops": 5.258867,
+      "gbytes_per_s": 42.070935
+    },
+    {
+      "thread_count": 1,
+      "dim1": 65536,
+      "time_s": 0.000027442,
+      "gflops": 4.776386,
+      "gbytes_per_s": 38.211090
+    },
+    {
+      "thread_count": 1,
+      "dim1": 131072,
+      "time_s": 0.000057958,
+      "gflops": 4.522999,
+      "gbytes_per_s": 36.183995
+    },
+    {
+      "thread_count": 1,
+      "dim1": 262144,
+      "time_s": 0.000174489,
+      "gflops": 3.004705,
+      "gbytes_per_s": 24.037641
+    },
+    {
+      "thread_count": 1,
+      "dim1": 524288,
+      "time_s": 0.000309615,
+      "gflops": 3.386709,
+      "gbytes_per_s": 27.093674
+    },
+    {
+      "thread_count": 1,
+      "dim1": 1048576,
+      "time_s": 0.000992662,
+      "gflops": 2.112655,
+      "gbytes_per_s": 16.901237
+    },
+    {
+      "thread_count": 1,
+      "dim1": 2097152,
+      "time_s": 0.002190355,
+      "gflops": 1.914897,
+      "gbytes_per_s": 15.319175
+    },
+    {
+      "thread_count": 1,
+      "dim1": 4194304,
+      "time_s": 0.004818520,
+      "gflops": 1.740910,
+      "gbytes_per_s": 13.927277
+    },
+    {
+      "thread_count": 1,
+      "dim1": 8388608,
+      "time_s": 0.006553137,
+      "gflops": 2.560181,
+      "gbytes_per_s": 20.481447
+    },
+    {
+      "thread_count": 1,
+      "dim1": 16777216,
+      "time_s": 0.013683042,
+      "gflops": 2.452264,
+      "gbytes_per_s": 19.618112
+    }
+  ]
+}
+}</script>
+<script type="application/json" class="bmb-result">{"file": "results/ddot-blis-2.json", "result":
+{
+  "version": "1.4.0",
+  "backend": "blis",
+  "blas": "0.9.0",
+  "verified": true,
+  "date": "2026-10-09T14:36:41Z",
+  "machine": {
+    "cpu": "Intel(R) Core(TM) Ultra 7 155U",
+    "logical_cpus": 14,
+    "numa_nodes": 1,
+    "caches": [
+      {"level": 1, "type": "data", "size_bytes": 49152},
+      {"level": 1, "type": "instruction", "size_bytes": 65536},
+      {"level": 2, "type": "unified", "size_bytes": 2097152},
+      {"level": 3, "type": "unified", "size_bytes": 12582912}
+    ],
+    "os": "Linux 6.6.87.1-microsoft-standard-WSL2 x86_64"
+  },
+  "routine": "ddot",
+  "dim1_label": "Vector size",
+  "results": [
+    {
+      "thread_count": 1,
+      "dim1": 1024,
+      "time_s": 0.000000123,
+      "gflops": 16.624203,
+      "gbytes_per_s": 132.993622
+    },
+    {
+      "thread_count": 1,
+      "dim1": 2048,
+      "time_s": 0.000000384,
+      "gflops": 10.655254,
+      "gbytes_per_s": 85.242033
+    },
+    {
+      "thread_count": 1,
+      "dim1": 4096,
+      "time_s": 0.000001283,
+      "gflops": 6.387039,
+      "gbytes_per_s": 51.096314
+    },
+    {
+      "thread_count": 1,
+      "dim1": 8192,
+      "time_s": 0.000002601,
+      "gflops": 6.299307,
+      "gbytes_per_s": 50.394456
+    },
+    {
+      "thread_count": 1,
+      "dim1": 16384,
+      "time_s": 0.000003725,
+      "gflops": 8.797408,
+      "gbytes_per_s": 70.379267
+    },
+    {
+      "thread_count": 1,
+      "dim1": 32768,
+      "time_s": 0.000007491,
+      "gflops": 8.748272,
+      "gbytes_per_s": 69.986179
+    },
+    {
+      "thread_count": 1,
+      "dim1": 65536,
+      "time_s": 0.000016478,
+      "gflops": 7.954363,
+      "gbytes_per_s": 63.634907
+    },
+    {
+      "thread_count": 1,
+      "dim1": 131072,
+      "time_s": 0.000034530,
+      "gflops": 7.591775,
+      "gbytes_per_s": 60.734202
+    },
+    {
+      "thread_count": 1,
+      "dim1": 262144,
+      "time_s": 0.000133292,
+      "gflops": 3.933379,
+      "gbytes_per_s": 31.467035
+    },
+    {
+      "thread_count": 1,
+      "dim1": 524288,
+      "time_s": 0.000272998,
+      "gflops": 3.840966,
+      "gbytes_per_s": 30.727727
+    },
+    {
+      "thread_count": 1,
+      "dim1": 1048576,
+      "time_s": 0.000749094,
+      "gflops": 2.799585,
+      "gbytes_per_s": 22.396677
+    },
+    {
+      "thread_count": 1,
+      "dim1": 2097152,
+      "time_s": 0.001668775,
+      "gflops": 2.513403,
+      "gbytes_per_s": 20.107224
+    },
+    {
+      "thread_count": 1,
+      "dim1": 4194304,
+      "time_s": 0.003325866,
+      "gflops": 2.522233,
+      "gbytes_per_s": 20.177862
+    },
+    {
+      "thread_count": 1,
+      "dim1": 8388608,
+      "time_s": 0.008567619,
+      "gflops": 1.958212,
+      "gbytes_per_s": 15.665698
+    },
+    {
+      "thread_count": 1,
+      "dim1": 16777216,
+      "time_s": 0.013893443,
+      "gflops": 2.415127,
+      "gbytes_per_s": 19.321018
+    }
+  ]
+}
+}</script>
+<script type="application/json" class="bmb-result">{"file": "results/ddot-blis-3.json", "result":
+{
+  "version": "1.4.0",
+  "backend": "blis",
+  "blas": "0.9.0",
+  "verified": true,
+  "date": "2026-10-09T14:37:14Z",
+  "machine": {
+    "cpu": "Intel(R) Core(TM) Ultra 7 155U",
+    "logical_cpus": 14,
+    "numa_nodes": 1,
+    "caches": [
+      {"level": 1, "type": "data", "size_bytes": 49152},
+      {"level": 1, "type": "instruction", "size_bytes": 65536},
+      {"level": 2, "type": "unified", "size_bytes": 2097152},
+      {"level": 3, "type": "unified", "size_bytes": 12582912}
+    ],
+    "os": "Linux 6.6.87.1-microsoft-standard-WSL2 x86_64"
+  },
+  "routine": "ddot",
+  "dim1_label": "Vector size",
+  "results": [
+    {
+      "thread_count": 1,
+      "dim1": 1024,
+      "time_s": 0.000000168,
+      "gflops": 12.155299,
+      "gbytes_per_s": 97.242393
+    },
+    {
+      "thread_count": 1,
+      "dim1": 2048,
+      "time_s": 0.000000281,
+      "gflops": 14.583088,
+      "gbytes_per_s": 116.664707
+    },
+    {
+      "thread_count": 1,
+      "dim1": 4096,
+      "time_s": 0.000000996,
+      "gflops": 8.221898,
+      "gbytes_per_s": 65.775182
+    },
+    {
+      "thread_count": 1,
+      "dim1": 8192,
+      "time_s": 0.000002021,
+      "gflops": 8.108434,
+      "gbytes_per_s": 64.867468
+    },
+    {
+      "thread_count": 1,
+      "dim1": 16384,
+      "time_s": 0.000004729,
+      "gflops": 6.929812,
+      "gbytes_per_s": 55.438494
+    },
+    {
+      "thread_count": 1,
+      "dim1": 32768,
+      "time_s": 0.000009120,
+      "gflops": 7.186044,
+      "gbytes_per_s": 57.488350
+    },
+    {
+      "thread_count": 1,
+      "dim1": 65536,
+      "time_s": 0.000018250,
+      "gflops": 7.182027,
+      "gbytes_per_s": 57.456219
+    },
+    {
+      "thread_count": 1,
+      "dim1": 131072,
+      "time_s": 0.000038871,
+      "gflops": 6.744035,
+      "gbytes_per_s": 53.952277
+    },
+    {
+      "thread_count": 1,
+      "dim1": 262144,
+      "time_s": 0.000098417,
+      "gflops": 5.327210,
+      "gbytes_per_s": 42.617678
+    },
+    {
+      "thread_count": 1,
+      "dim1": 524288,
+      "time_s": 0.000205800,
+      "gflops": 5.095121,
+      "gbytes_per_s": 40.760972
+    },
+    {
+      "thread_count": 1,
+      "dim1": 1048576,
+      "time_s": 0.000617863,
+      "gflops": 3.394202,
+      "gbytes_per_s": 27.153618
+    },
+    {
+      "thread_count": 1,
+      "dim1": 2097152,
+      "time_s": 0.001837874,
+      "gflops": 2.282150,
+      "gbytes_per_s": 18.257199
+    },
+    {
+      "thread_count": 1,
+      "dim1": 4194304,
+      "time_s": 0.002874757,
+      "gflops": 2.918023,
+      "gbytes_per_s": 23.344187
+    },
+    {
+      "thread_count": 1,
+      "dim1": 8388608,
+      "time_s": 0.005244480,
+      "gflops": 3.199024,
+      "gbytes_per_s": 25.592190
+    },
+    {
+      "thread_count": 1,
+      "dim1": 16777216,
+      "time_s": 0.010289778,
+      "gflops": 3.260948,
+      "gbytes_per_s": 26.087585
+    }
+  ]
+}
+}</script>
+<script type="application/json" class="bmb-result">{"file": "results/ddot-blis-4.json", "result":
+{
+  "version": "1.4.0",
+  "backend": "blis",
+  "blas": "0.9.0",
+  "verified": true,
+  "date": "2026-10-09T14:37:45Z",
+  "machine": {
+    "cpu": "Intel(R) Core(TM) Ultra 7 155U",
+    "logical_cpus": 14,
+    "numa_nodes": 1,
+    "caches": [
+      {"level": 1, "type": "data", "size_bytes": 49152},
+      {"level": 1, "type": "instruction", "size_bytes": 65536},
+      {"level": 2, "type": "unified", "size_bytes": 2097152},
+      {"level": 3, "type": "unified", "size_bytes": 12582912}
+    ],
+    "os": "Linux 6.6.87.1-microsoft-standard-WSL2 x86_64"
+  },
+  "routine": "ddot",
+  "dim1_label": "Vector size",
+  "results": [
+    {
+      "thread_count": 1,
+      "dim1": 1024,
+      "time_s": 0.000000145,
+      "gflops": 14.087704,
+      "gbytes_per_s": 112.701634
+    },
+    {
+      "thread_count": 1,
+      "dim1": 2048,
+      "time_s": 0.000000247,
+      "gflops": 16.575521,
+      "gbytes_per_s": 132.604166
+    },
+    {
+      "thread_count": 1,
+      "dim1": 4096,
+      "time_s": 0.000001678,
+      "gflops": 4.881154,
+      "gbytes_per_s": 39.049232
+    },
+    {
+      "thread_count": 1,
+      "dim1": 8192,
+      "time_s": 0.000003158,
+      "gflops": 5.187588,
+      "gbytes_per_s": 41.500706
+    },
+    {
+      "thread_count": 1,
+      "dim1": 16384,
+      "time_s": 0.000007436,
+      "gflops": 4.406761,
+      "gbytes_per_s": 35.254091
+    },
+    {
+      "thread_count": 1,
+      "dim1": 32768,
+      "time_s": 0.000014022,
+      "gflops": 4.673798,
+      "gbytes_per_s": 37.390386
+    },
+    {
+      "thread_count": 1,
+      "dim1": 65536,
+      "time_s": 0.000028860,
+      "gflops": 4.541702,
+      "gbytes_per_s": 36.333614
+    },
+    {
+      "thread_count": 1,
+      "dim1": 131072,
+      "time_s": 0.000055800,
+      "gflops": 4.697921,
+      "gbytes_per_s": 37.583369
+    },
+    {
+      "thread_count": 1,
+      "dim1": 262144,
+      "time_s": 0.000124417,
+      "gflops": 4.213958,
+      "gbytes_per_s": 33.711663
+    },
+    {
+      "thread_count": 1,
+      "dim1": 524288,
+      "time_s": 0.000230886,
+      "gflops": 4.541531,
+      "gbytes_per_s": 36.332251
+    },
+    {
+      "thread_count": 1,
+      "dim1": 1048576,
+      "time_s": 0.000756865,
+      "gflops": 2.770840,
+      "gbytes_per_s": 22.166722
+    },
+    {
+      "thread_count": 1,
+      "dim1": 2097152,
+      "time_s": 0.001564404,
+      "gflops": 2.681087,
+      "gbytes_per_s": 21.448700
+    },
+    {
+      "thread_count": 1,
+      "dim1": 4194304,
+      "time_s": 0.002679892,
+      "gflops": 3.130204,
+      "gbytes_per_s": 25.041630
+    },
+    {
+      "thread_count": 1,
+      "dim1": 8388608,
+      "time_s": 0.005365184,
+      "gflops": 3.127053,
+      "gbytes_per_s": 25.016426
+    },
+    {
+      "thread_count": 1,
+      "dim1": 16777216,
+      "time_s": 0.015172042,
+      "gflops": 2.211596,
+      "gbytes_per_s": 17.692770
+    }
+  ]
+}
+}</script>
+<script type="application/json" class="bmb-result">{"file": "results/ddot-openblas-1.json", "result":
+{
+  "version": "1.4.0",
+  "backend": "openblas",
+  "blas": "OpenBLAS 0.3.26 NO_LAPACKE DYNAMIC_ARCH NO_AFFINITY Haswell MAX_THREADS=64",
+  "verified": true,
+  "date": "2026-10-09T14:35:53Z",
+  "machine": {
+    "cpu": "Intel(R) Core(TM) Ultra 7 155U",
+    "logical_cpus": 14,
+    "numa_nodes": 1,
+    "caches": [
+      {"level": 1, "type": "data", "size_bytes": 49152},
+      {"level": 1, "type": "instruction", "size_bytes": 65536},
+      {"level": 2, "type": "unified", "size_bytes": 2097152},
+      {"level": 3, "type": "unified", "size_bytes": 12582912}
+    ],
+    "os": "Linux 6.6.87.1-microsoft-standard-WSL2 x86_64"
+  },
+  "routine": "ddot",
+  "dim1_label": "Vector size",
+  "results": [
+    {
+      "thread_count": 1,
+      "dim1": 1024,
+      "time_s": 0.000000270,
+      "gflops": 7.576557,
+      "gbytes_per_s": 60.612459
+    },
+    {
+      "thread_count": 1,
+      "dim1": 2048,
+      "time_s": 0.000000443,
+      "gflops": 9.249302,
+      "gbytes_per_s": 73.994417
+    },
+    {
+      "thread_count": 1,
+      "dim1": 4096,
+      "time_s": 0.000001436,
+      "gflops": 5.705599,
+      "gbytes_per_s": 45.644793
+    },
+    {
+      "thread_count": 1,
+      "dim1": 8192,
+      "time_s": 0.000002941,
+      "gflops": 5.571769,
+      "gbytes_per_s": 44.574149
+    },
+    {
+      "thread_count": 1,
+      "dim1": 16384,
+      "time_s": 0.000005812,
+      "gflops": 5.637705,
+      "gbytes_per_s": 45.101641
+    },
+    {
+      "thread_count": 1,
+      "dim1": 32768,
+      "time_s": 0.000015464,
+      "gflops": 4.237926,
+      "gbytes_per_s": 33.903411
+    },
+    {
+      "thread_count": 1,
+      "dim1": 65536,
+      "time_s": 0.000031717,
+      "gflops": 4.132547,
+      "gbytes_per_s": 33.060378
+    },
+    {
+      "thread_count": 1,
+      "dim1": 131072,
+      "time_s": 0.000069906,
+      "gflops": 3.749950,
+      "gbytes_per_s": 29.999600
+    },
+    {
+      "thread_count": 1,
+      "dim1": 262144,
+      "time_s": 0.000148146,
+      "gflops": 3.538995,
+      "gbytes_per_s": 28.311962
+    },
+    {
+      "thread_count": 1,
+      "dim1": 524288,
+      "time_s": 0.000391571,
+      "gflops": 2.677869,
+      "gbytes_per_s": 21.422955
+    },
+    {
+      "thread_count": 1,
+      "dim1": 1048576,
+      "time_s": 0.000911043,
+      "gflops": 2.301924,
+      "gbytes_per_s": 18.415394
+    },
+    {
+      "thread_count": 1,
+      "dim1": 2097152,
+      "time_s": 0.001960738,
+      "gflops": 2.139146,
+      "gbytes_per_s": 17.113165
+    },
+    {
+      "thread_count": 1,
+      "dim1": 4194304,
+      "time_s": 0.002978928,
+      "gflops": 2.815982,
+      "gbytes_per_s": 22.527857
+    },
+    {
+      "thread_count": 1,
+      "dim1": 8388608,
+      "time_s": 0.005100414,
+      "gflops": 3.289383,
+      "gbytes_per_s": 26.315065
+    },
+    {
+      "thread_count": 1,
+      "dim1": 16777216,
+      "time_s": 0.013420722,
+      "gflops": 2.500196,
+      "gbytes_per_s": 20.001566
+    }
+  ]
+}
+}</script>
+<script type="application/json" class="bmb-result">{"file": "results/ddot-openblas-2.json", "result":
+{
+  "version": "1.4.0",
+  "backend": "openblas",
+  "blas": "OpenBLAS 0.3.26 NO_LAPACKE DYNAMIC_ARCH NO_AFFINITY Haswell MAX_THREADS=64",
+  "verified": true,
+  "date": "2026-10-09T14:36:25Z",
+  "machine": {
+    "cpu": "Intel(R) Core(TM) Ultra 7 155U",
+    "logical_cpus": 14,
+    "numa_nodes": 1,
+    "caches": [
+      {"level": 1, "type": "data", "size_bytes": 49152},
+      {"level": 1, "type": "instruction", "size_bytes": 65536},
+      {"level": 2, "type": "unified", "size_bytes": 2097152},
+      {"level": 3, "type": "unified", "size_bytes": 12582912}
+    ],
+    "os": "Linux 6.6.87.1-microsoft-standard-WSL2 x86_64"
+  },
+  "routine": "ddot",
+  "dim1_label": "Vector size",
+  "results": [
+    {
+      "thread_count": 1,
+      "dim1": 1024,
+      "time_s": 0.000000383,
+      "gflops": 5.345058,
+      "gbytes_per_s": 42.760462
+    },
+    {
+      "thread_count": 1,
+      "dim1": 2048,
+      "time_s": 0.000000876,
+      "gflops": 4.675618,
+      "gbytes_per_s": 37.404945
+    },
+    {
+      "thread_count": 1,
+      "dim1": 4096,
+      "time_s": 0.000002014,
+      "gflops": 4.067857,
+      "gbytes_per_s": 32.542857
+    },
+    {
+      "thread_count": 1,
+      "dim1": 8192,
+      "time_s": 0.000001519,
+      "gflops": 10.783204,
+      "gbytes_per_s": 86.265632
+    },
+    {
+      "thread_count": 1,
+      "dim1": 16384,
+      "time_s": 0.000002724,
+      "gflops": 12.030788,
+      "gbytes_per_s": 96.246306
+    },
+    {
+      "thread_count": 1,
+      "dim1": 32768,
+      "time_s": 0.000006629,
+      "gflops": 9.886655,
+      "gbytes_per_s": 79.093240
+    },
+    {
+      "thread_count": 1,
+      "dim1": 65536,
+      "time_s": 0.000013244,
+      "gflops": 9.896601,
+      "gbytes_per_s": 79.172810
+    },
+    {
+      "thread_count": 1,
+      "dim1": 131072,
+      "time_s": 0.000049309,
+      "gflops": 5.316352,
+      "gbytes_per_s": 42.530816
+    },
+    {
+      "thread_count": 1,
+      "dim1": 262144,
+      "time_s": 0.000078580,
+      "gflops": 6.672029,
+      "gbytes_per_s": 53.376228
+    },
+    {
+      "thread_count": 1,
+      "dim1": 524288,
+      "time_s": 0.000245302,
+      "gflops": 4.274633,
+      "gbytes_per_s": 34.197063
+    },
+    {
+      "thread_count": 1,
+      "dim1": 1048576,
+      "time_s": 0.000670028,
+      "gflops": 3.129947,
+      "gbytes_per_s": 25.039574
+    },
+    {
+      "thread_count": 1,
+      "dim1": 2097152,
+      "time_s": 0.001276695,
+      "gflops": 3.285283,
+      "gbytes_per_s": 26.282262
+    },
+    {
+      "thread_count": 1,
+      "dim1": 4194304,
+      "time_s": 0.002598008,
+      "gflops": 3.228861,
+      "gbytes_per_s": 25.830892
+    },
+    {
+      "thread_count": 1,
+      "dim1": 8388608,
+      "time_s": 0.005513385,
+      "gflops": 3.042997,
+      "gbytes_per_s": 24.343979
+    },
+    {
+      "thread_count": 1,
+      "dim1": 16777216,
+      "time_s": 0.015380454,
+      "gflops": 2.181628,
+      "gbytes_per_s": 17.453026
+    }
+  ]
+}
+}</script>
+<script type="application/json" class="bmb-result">{"file": "results/ddot-openblas-3.json", "result":
+{
+  "version": "1.4.0",
+  "backend": "openblas",
+  "blas": "OpenBLAS 0.3.26 NO_LAPACKE DYNAMIC_ARCH NO_AFFINITY Haswell MAX_THREADS=64",
+  "verified": true,
+  "date": "2026-10-09T14:36:58Z",
+  "machine": {
+    "cpu": "Intel(R) Core(TM) Ultra 7 155U",
+    "logical_cpus": 14,
+    "numa_nodes": 1,
+    "caches": [
+      {"level": 1, "type": "data", "size_bytes": 49152},
+      {"level": 1, "type": "instruction", "size_bytes": 65536},
+      {"level": 2, "type": "unified", "size_bytes": 2097152},
+      {"level": 3, "type": "unified", "size_bytes": 12582912}
+    ],
+    "os": "Linux 6.6.87.1-microsoft-standard-WSL2 x86_64"
+  },
+  "routine": "ddot",
+  "dim1_label": "Vector size",
+  "results": [
+    {
+      "thread_count": 1,
+      "dim1": 1024,
+      "time_s": 0.000000101,
+      "gflops": 20.334111,
+      "gbytes_per_s": 162.672887
+    },
+    {
+      "thread_count": 1,
+      "dim1": 2048,
+      "time_s": 0.000000190,
+      "gflops": 21.565648,
+      "gbytes_per_s": 172.525187
+    },
+    {
+      "thread_count": 1,
+      "dim1": 4096,
+      "time_s": 0.000000716,
+      "gflops": 11.447831,
+      "gbytes_per_s": 91.582649
+    },
+    {
+      "thread_count": 1,
+      "dim1": 8192,
+      "time_s": 0.000001481,
+      "gflops": 11.060818,
+      "gbytes_per_s": 88.486547
+    },
+    {
+      "thread_count": 1,
+      "dim1": 16384,
+      "time_s": 0.000003018,
+      "gflops": 10.858097,
+      "gbytes_per_s": 86.864778
+    },
+    {
+      "thread_count": 1,
+      "dim1": 32768,
+      "time_s": 0.000005808,
+      "gflops": 11.284524,
+      "gbytes_per_s": 90.276190
+    },
+    {
+      "thread_count": 1,
+      "dim1": 65536,
+      "time_s": 0.000011625,
+      "gflops": 11.275374,
+      "gbytes_per_s": 90.202996
+    },
+    {
+      "thread_count": 1,
+      "dim1": 131072,
+      "time_s": 0.000063242,
+      "gflops": 4.145093,
+      "gbytes_per_s": 33.160748
+    },
+    {
+      "thread_count": 1,
+      "dim1": 262144,
+      "time_s": 0.000164767,
+      "gflops": 3.181996,
+      "gbytes_per_s": 25.455971
+    },
+    {
+      "thread_count": 1,
+      "dim1": 524288,
+      "time_s": 0.000510875,
+      "gflops": 2.052510,
+      "gbytes_per_s": 16.420079
+    },
+    {
+      "thread_count": 1,
+      "dim1": 1048576,
+      "time_s": 0.000554476,
+      "gflops": 3.782223,
+      "gbytes_per_s": 30.257786
+    },
+    {
+      "thread_count": 1,
+      "dim1": 2097152,
+      "time_s": 0.001306892,
+      "gflops": 3.209373,
+      "gbytes_per_s": 25.674985
+    },
+    {
+      "thread_count": 1,
+      "dim1": 4194304,
+      "time_s": 0.002605640,
+      "gflops": 3.219404,
+      "gbytes_per_s": 25.755232
+    },
+    {
+      "thread_count": 1,
+      "dim1": 8388608,
+      "time_s": 0.005093231,
+      "gflops": 3.294022,
+      "gbytes_per_s": 26.352178
+    },
+    {
+      "thread_count": 1,
+      "dim1": 16777216,
+      "time_s": 0.010865077,
+      "gflops": 3.088283,
+      "gbytes_per_s": 24.706264
+    }
+  ]
+}
+}</script>
+<script type="application/json" class="bmb-result">{"file": "results/ddot-openblas-4.json", "result":
+{
+  "version": "1.4.0",
+  "backend": "openblas",
+  "blas": "OpenBLAS 0.3.26 NO_LAPACKE DYNAMIC_ARCH NO_AFFINITY Haswell MAX_THREADS=64",
+  "verified": true,
+  "date": "2026-10-09T14:37:29Z",
+  "machine": {
+    "cpu": "Intel(R) Core(TM) Ultra 7 155U",
+    "logical_cpus": 14,
+    "numa_nodes": 1,
+    "caches": [
+      {"level": 1, "type": "data", "size_bytes": 49152},
+      {"level": 1, "type": "instruction", "size_bytes": 65536},
+      {"level": 2, "type": "unified", "size_bytes": 2097152},
+      {"level": 3, "type": "unified", "size_bytes": 12582912}
+    ],
+    "os": "Linux 6.6.87.1-microsoft-standard-WSL2 x86_64"
+  },
+  "routine": "ddot",
+  "dim1_label": "Vector size",
+  "results": [
+    {
+      "thread_count": 1,
+      "dim1": 1024,
+      "time_s": 0.000000191,
+      "gflops": 10.705889,
+      "gbytes_per_s": 85.647108
+    },
+    {
+      "thread_count": 1,
+      "dim1": 2048,
+      "time_s": 0.000000676,
+      "gflops": 6.056349,
+      "gbytes_per_s": 48.450791
+    },
+    {
+      "thread_count": 1,
+      "dim1": 4096,
+      "time_s": 0.000001577,
+      "gflops": 5.194833,
+      "gbytes_per_s": 41.558663
+    },
+    {
+      "thread_count": 1,
+      "dim1": 8192,
+      "time_s": 0.000003054,
+      "gflops": 5.365152,
+      "gbytes_per_s": 42.921215
+    },
+    {
+      "thread_count": 1,
+      "dim1": 16384,
+      "time_s": 0.000006076,
+      "gflops": 5.392800,
+      "gbytes_per_s": 43.142399
+    },
+    {
+      "thread_count": 1,
+      "dim1": 32768,
+      "time_s": 0.000012678,
+      "gflops": 5.169328,
+      "gbytes_per_s": 41.354623
+    },
+    {
+      "thread_count": 1,
+      "dim1": 65536,
+      "time_s": 0.000025309,
+      "gflops": 5.178801,
+      "gbytes_per_s": 41.430408
+    },
+    {
+      "thread_count": 1,
+      "dim1": 131072,
+      "time_s": 0.000064345,
+      "gflops": 4.074038,
+      "gbytes_per_s": 32.592307
+    },
+    {
+      "thread_count": 1,
+      "dim1": 262144,
+      "time_s": 0.000209727,
+      "gflops": 2.499859,
+      "gbytes_per_s": 19.998875
+    },
+    {
+      "thread_count": 1,
+      "dim1": 524288,
+      "time_s": 0.000456346,
+      "gflops": 2.297765,
+      "gbytes_per_s": 18.382122
+    },
+    {
+      "thread_count": 1,
+      "dim1": 1048576,
+      "time_s": 0.000568507,
+      "gflops": 3.688876,
+      "gbytes_per_s": 29.511010
+    },
+    {
+      "thread_count": 1,
+      "dim1": 2097152,
+      "time_s": 0.001275938,
+      "gflops": 3.287232,
+      "gbytes_per_s": 26.297855
+    },
+    {
+      "thread_count": 1,
+      "dim1": 4194304,
+      "time_s": 0.002599380,
+      "gflops": 3.227157,
+      "gbytes_per_s": 25.817258
+    },
+    {
+      "thread_count": 1,
+      "dim1": 8388608,
+      "time_s": 0.005159980,
+      "gflops": 3.251411,
+      "gbytes_per_s": 26.011288
+    },
+    {
+      "thread_count": 1,
+      "dim1": 16777216,
+      "time_s": 0.009969448,
+      "gflops": 3.365726,
+      "gbytes_per_s": 26.925809
+    }
+  ]
+}
+}</script>
+<script type="application/json" class="bmb-result">{"file": "results/dgemm-blis-1.json", "result":
+{
+  "version": "1.4.0",
+  "backend": "blis",
+  "blas": "0.9.0",
+  "verified": true,
+  "layout": "row",
+  "date": "2026-10-09T14:36:10Z",
+  "machine": {
+    "cpu": "Intel(R) Core(TM) Ultra 7 155U",
+    "logical_cpus": 14,
+    "numa_nodes": 1,
+    "caches": [
+      {"level": 1, "type": "data", "size_bytes": 49152},
+      {"level": 1, "type": "instruction", "size_bytes": 65536},
+      {"level": 2, "type": "unified", "size_bytes": 2097152},
+      {"level": 3, "type": "unified", "size_bytes": 12582912}
+    ],
+    "os": "Linux 6.6.87.1-microsoft-standard-WSL2 x86_64"
+  },
+  "routine": "dgemm",
+  "dim1_label": "Matrix dim1 (M=K)",
+  "dim2_label": "Matrix dim2 (N)",
+  "results": [
+    {
+      "thread_count": 1,
+      "dim1": 128,
+      "dim2": 128,
+      "time_s": 0.000216073,
+      "gflops": 19.411514
+    },
+    {
+      "thread_count": 1,
+      "dim1": 256,
+      "dim2": 256,
+      "time_s": 0.001086188,
+      "gflops": 30.891919
+    },
+    {
+      "thread_count": 1,
+      "dim1": 512,
+      "dim2": 512,
+      "time_s": 0.005741361,
+      "gflops": 46.754673
+    },
+    {
+      "thread_count": 1,
+      "dim1": 1024,
+      "dim2": 1024,
+      "time_s": 0.045296202,
+      "gflops": 47.409795
+    },
+    {
+      "thread_count": 1,
+      "dim1": 2048,
+      "dim2": 2048,
+      "time_s": 0.411306235,
+      "gflops": 41.769046
+    },
+    {
+      "thread_count": 2,
+      "dim1": 128,
+      "dim2": 128,
+      "time_s": 0.000097599,
+      "gflops": 42.974867
+    },
+    {
+      "thread_count": 2,
+      "dim1": 256,
+      "dim2": 256,
+      "time_s": 0.000624795,
+      "gflops": 53.704706
+    },
+    {
+      "thread_count": 2,
+      "dim1": 512,
+      "dim2": 512,
+      "time_s": 0.002708005,
+      "gflops": 99.126647
+    },
+    {
+      "thread_count": 2,
+      "dim1": 1024,
+      "dim2": 1024,
+      "time_s": 0.023120726,
+      "gflops": 92.881324
+    },
+    {
+      "thread_count": 2,
+      "dim1": 2048,
+      "dim2": 2048,
+      "time_s": 0.187469450,
+      "gflops": 91.640900
+    },
+    {
+      "thread_count": 4,
+      "dim1": 128,
+      "dim2": 128,
+      "time_s": 0.000121010,
+      "gflops": 34.660805
+    },
+    {
+      "thread_count": 4,
+      "dim1": 256,
+      "dim2": 256,
+      "time_s": 0.000774386,
+      "gflops": 43.330370
+    },
+    {
+      "thread_count": 4,
+      "dim1": 512,
+      "dim2": 512,
+      "time_s": 0.003938022,
+      "gflops": 68.165047
+    },
+    {
+      "thread_count": 4,
+      "dim1": 1024,
+      "dim2": 1024,
+      "time_s": 0.023990034,
+      "gflops": 89.515657
+    },
+    {
+      "thread_count": 4,
+      "dim1": 2048,
+      "dim2": 2048,
+      "time_s": 0.163520141,
+      "gflops": 105.062710
+    },
+    {
+      "thread_count": 8,
+      "dim1": 128,
+      "dim2": 128,
+      "time_s": 0.000074941,
+      "gflops": 55.968081
+    },
+    {
+      "thread_count": 8,
+      "dim1": 256,
+      "dim2": 256,
+      "time_s": 0.000522172,
+      "gflops": 64.259347
+    },
+    {
+      "thread_count": 8,
+      "dim1": 512,
+      "dim2": 512,
+      "time_s": 0.002952861,
+      "gflops": 90.906906
+    },
+    {
+      "thread_count": 8,
+      "dim1": 1024,
+      "dim2": 1024,
+      "time_s": 0.013832669,
+      "gflops": 155.247237
+    },
+    {
+      "thread_count": 8,
+      "dim1": 2048,
+      "dim2": 2048,
+      "time_s": 0.106342054,
+      "gflops": 161.552919
+    }
+  ]
+}
+}</script>
+<script type="application/json" class="bmb-result">{"file": "results/dgemm-blis-2.json", "result":
+{
+  "version": "1.4.0",
+  "backend": "blis",
+  "blas": "0.9.0",
+  "verified": true,
+  "layout": "row",
+  "date": "2026-10-09T14:36:42Z",
+  "machine": {
+    "cpu": "Intel(R) Core(TM) Ultra 7 155U",
+    "logical_cpus": 14,
+    "numa_nodes": 1,
+    "caches": [
+      {"level": 1, "type": "data", "size_bytes": 49152},
+      {"level": 1, "type": "instruction", "size_bytes": 65536},
+      {"level": 2, "type": "unified", "size_bytes": 2097152},
+      {"level": 3, "type": "unified", "size_bytes": 12582912}
+    ],
+    "os": "Linux 6.6.87.1-microsoft-standard-WSL2 x86_64"
+  },
+  "routine": "dgemm",
+  "dim1_label": "Matrix dim1 (M=K)",
+  "dim2_label": "Matrix dim2 (N)",
+  "results": [
+    {
+      "thread_count": 1,
+      "dim1": 128,
+      "dim2": 128,
+      "time_s": 0.000218311,
+      "gflops": 19.212518
+    },
+    {
+      "thread_count": 1,
+      "dim1": 256,
+      "dim2": 256,
+      "time_s": 0.001227741,
+      "gflops": 27.330220
+    },
+    {
+      "thread_count": 1,
+      "dim1": 512,
+      "dim2": 512,
+      "time_s": 0.005361666,
+      "gflops": 50.065680
+    },
+    {
+      "thread_count": 1,
+      "dim1": 1024,
+      "dim2": 1024,
+      "time_s": 0.045391858,
+      "gflops": 47.309886
+    },
+    {
+      "thread_count": 1,
+      "dim1": 2048,
+      "dim2": 2048,
+      "time_s": 0.412880564,
+      "gflops": 41.609779
+    },
+    {
+      "thread_count": 2,
+      "dim1": 128,
+      "dim2": 128,
+      "time_s": 0.000065982,
+      "gflops": 63.567397
+    },
+    {
+      "thread_count": 2,
+      "dim1": 256,
+      "dim2": 256,
+      "time_s": 0.000475221,
+      "gflops": 70.608058
+    },
+    {
+      "thread_count": 2,
+      "dim1": 512,
+      "dim2": 512,
+      "time_s": 0.002693604,
+      "gflops": 99.656615
+    },
+    {
+      "thread_count": 2,
+      "dim1": 1024,
+      "dim2": 1024,
+      "time_s": 0.023147341,
+      "gflops": 92.774529
+    },
+    {
+      "thread_count": 2,
+      "dim1": 2048,
+      "dim2": 2048,
+      "time_s": 0.192315474,
+      "gflops": 89.331705
+    },
+    {
+      "thread_count": 4,
+      "dim1": 128,
+      "dim2": 128,
+      "time_s": 0.000112147,
+      "gflops": 37.400055
+    },
+    {
+      "thread_count": 4,
+      "dim1": 256,
+      "dim2": 256,
+      "time_s": 0.000912228,
+      "gflops": 36.782945
+    },
+    {
+      "thread_count": 4,
+      "dim1": 512,
+      "dim2": 512,
+      "time_s": 0.006119548,
+      "gflops": 43.865242
+    },
+    {
+      "thread_count": 4,
+      "dim1": 1024,
+      "dim2": 1024,
+      "time_s": 0.027149987,
+      "gflops": 79.097041
+    },
+    {
+      "thread_count": 4,
+      "dim1": 2048,
+      "dim2": 2048,
+      "time_s": 0.164644656,
+      "gflops": 104.345137
+    },
+    {
+      "thread_count": 8,
+      "dim1": 128,
+      "dim2": 128,
+      "time_s": 0.000071511,
+      "gflops": 58.652571
+    },
+    {
+      "thread_count": 8,
+      "dim1": 256,
+      "dim2": 256,
+      "time_s": 0.000521494,
+      "gflops": 64.342892
+    },
+    {
+      "thread_count": 8,
+      "dim1": 512,
+      "dim2": 512,
+      "time_s": 0.003019958,
+      "gflops": 88.887149
+    },
+    {
+      "thread_count": 8,
+      "dim1": 1024,
+      "dim2": 1024,
+      "time_s": 0.013576143,
+      "gflops": 158.180689
+    },
+    {
+      "thread_count": 8,
+      "dim1": 2048,
+      "dim2": 2048,
+      "time_s": 0.107265580,
+      "gflops": 160.161994
+    }
+  ]
+}
+}</script>
+<script type="application/json" class="bmb-result">{"file": "results/dgemm-blis-3.json", "result":
+{
+  "version": "1.4.0",
+  "backend": "blis",
+  "blas": "0.9.0",
+  "verified": true,
+  "layout": "row",
+  "date": "2026-10-09T14:37:14Z",
+  "machine": {
+    "cpu": "Intel(R) Core(TM) Ultra 7 155U",
+    "logical_cpus": 14,
+    "numa_nodes": 1,
+    "caches": [
+      {"level": 1, "type": "data", "size_bytes": 49152},
+      {"level": 1, "type": "instruction", "size_bytes": 65536},
+      {"level": 2, "type": "unified", "size_bytes": 2097152},
+      {"level": 3, "type": "unified", "size_bytes": 12582912}
+    ],
+    "os": "Linux 6.6.87.1-microsoft-standard-WSL2 x86_64"
+  },
+  "routine": "dgemm",
+  "dim1_label": "Matrix dim1 (M=K)",
+  "dim2_label": "Matrix dim2 (N)",
+  "results": [
+    {
+      "thread_count": 1,
+      "dim1": 128,
+      "dim2": 128,
+      "time_s": 0.000176743,
+      "gflops": 23.731090
+    },
+    {
+      "thread_count": 1,
+      "dim1": 256,
+      "dim2": 256,
+      "time_s": 0.001077698,
+      "gflops": 31.135283
+    },
+    {
+      "thread_count": 1,
+      "dim1": 512,
+      "dim2": 512,
+      "time_s": 0.005361137,
+      "gflops": 50.070620
+    },
+    {
+      "thread_count": 1,
+      "dim1": 1024,
+      "dim2": 1024,
+      "time_s": 0.044377700,
+      "gflops": 48.391053
+    },
+    {
+      "thread_count": 1,
+      "dim1": 2048,
+      "dim2": 2048,
+      "time_s": 0.381023661,
+      "gflops": 45.088720
+    },
+    {
+      "thread_count": 2,
+      "dim1": 128,
+      "dim2": 128,
+      "time_s": 0.000113094,
+      "gflops": 37.086883
+    },
+    {
+      "thread_count": 2,
+      "dim1": 256,
+      "dim2": 256,
+      "time_s": 0.001433109,
+      "gflops": 23.413733
+    },
+    {
+      "thread_count": 2,
+      "dim1": 512,
+      "dim2": 512,
+      "time_s": 0.005165800,
+      "gflops": 51.963966
+    },
+    {
+      "thread_count": 2,
+      "dim1": 1024,
+      "dim2": 1024,
+      "time_s": 0.022903151,
+      "gflops": 93.763677
+    },
+    {
+      "thread_count": 2,
+      "dim1": 2048,
+      "dim2": 2048,
+      "time_s": 0.188275770,
+      "gflops": 91.248434
+    },
+    {
+      "thread_count": 4,
+      "dim1": 128,
+      "dim2": 128,
+      "time_s": 0.000126719,
+      "gflops": 33.099251
+    },
+    {
+      "thread_count": 4,
+      "dim1": 256,
+      "dim2": 256,
+      "time_s": 0.000792079,
+      "gflops": 42.362482
+    },
+    {
+      "thread_count": 4,
+      "dim1": 512,
+      "dim2": 512,
+      "time_s": 0.005993953,
+      "gflops": 44.784378
+    },
+    {
+      "thread_count": 4,
+      "dim1": 1024,
+      "dim2": 1024,
+      "time_s": 0.025019029,
+      "gflops": 85.834013
+    },
+    {
+      "thread_count": 4,
+      "dim1": 2048,
+      "dim2": 2048,
+      "time_s": 0.173914473,
+      "gflops": 98.783436
+    },
+    {
+      "thread_count": 8,
+      "dim1": 128,
+      "dim2": 128,
+      "time_s": 0.000049034,
+      "gflops": 85.538688
+    },
+    {
+      "thread_count": 8,
+      "dim1": 256,
+      "dim2": 256,
+      "time_s": 0.000496579,
+      "gflops": 67.571186
+    },
+    {
+      "thread_count": 8,
+      "dim1": 512,
+      "dim2": 512,
+      "time_s": 0.002114867,
+      "gflops": 126.927819
+    },
+    {
+      "thread_count": 8,
+      "dim1": 1024,
+      "dim2": 1024,
+      "time_s": 0.013342574,
+      "gflops": 160.949727
+    },
+    {
+      "thread_count": 8,
+      "dim1": 2048,
+      "dim2": 2048,
+      "time_s": 0.106379076,
+      "gflops": 161.496695
+    }
+  ]
+}
+}</script>
+<script type="application/json" class="bmb-result">{"file": "results/dgemm-blis-4.json", "result":
+{
+  "version": "1.4.0",
+  "backend": "blis",
+  "blas": "0.9.0",
+  "verified": true,
+  "layout": "row",
+  "date": "2026-10-09T14:37:46Z",
+  "machine": {
+    "cpu": "Intel(R) Core(TM) Ultra 7 155U",
+    "logical_cpus": 14,
+    "numa_nodes": 1,
+    "caches": [
+      {"level": 1, "type": "data", "size_bytes": 49152},
+      {"level": 1, "type": "instruction", "size_bytes": 65536},
+      {"level": 2, "type": "unified", "size_bytes": 2097152},
+      {"level": 3, "type": "unified", "size_bytes": 12582912}
+    ],
+    "os": "Linux 6.6.87.1-microsoft-standard-WSL2 x86_64"
+  },
+  "routine": "dgemm",
+  "dim1_label": "Matrix dim1 (M=K)",
+  "dim2_label": "Matrix dim2 (N)",
+  "results": [
+    {
+      "thread_count": 1,
+      "dim1": 128,
+      "dim2": 128,
+      "time_s": 0.000215823,
+      "gflops": 19.433999
+    },
+    {
+      "thread_count": 1,
+      "dim1": 256,
+      "dim2": 256,
+      "time_s": 0.001420737,
+      "gflops": 23.617624
+    },
+    {
+      "thread_count": 1,
+      "dim1": 512,
+      "dim2": 512,
+      "time_s": 0.008332428,
+      "gflops": 32.215755
+    },
+    {
+      "thread_count": 1,
+      "dim1": 1024,
+      "dim2": 1024,
+      "time_s": 0.050215813,
+      "gflops": 42.765088
+    },
+    {
+      "thread_count": 1,
+      "dim1": 2048,
+      "dim2": 2048,
+      "time_s": 0.423196675,
+      "gflops": 40.595473
+    },
+    {
+      "thread_count": 2,
+      "dim1": 128,
+      "dim2": 128,
+      "time_s": 0.000060988,
+      "gflops": 68.772611
+    },
+    {
+      "thread_count": 2,
+      "dim1": 256,
+      "dim2": 256,
+      "time_s": 0.000444178,
+      "gflops": 75.542760
+    },
+    {
+      "thread_count": 2,
+      "dim1": 512,
+      "dim2": 512,
+      "time_s": 0.002693790,
+      "gflops": 99.649734
+    },
+    {
+      "thread_count": 2,
+      "dim1": 1024,
+      "dim2": 1024,
+      "time_s": 0.022321636,
+      "gflops": 96.206373
+    },
+    {
+      "thread_count": 2,
+      "dim1": 2048,
+      "dim2": 2048,
+      "time_s": 0.191361129,
+      "gflops": 89.777215
+    },
+    {
+      "thread_count": 4,
+      "dim1": 128,
+      "dim2": 128,
+      "time_s": 0.000110210,
+      "gflops": 38.057381
+    },
+    {
+      "thread_count": 4,
+      "dim1": 256,
+      "dim2": 256,
+      "time_s": 0.000968394,
+      "gflops": 34.649566
+    },
+    {
+      "thread_count": 4,
+      "dim1": 512,
+      "dim2": 512,
+      "time_s": 0.005343987,
+      "gflops": 50.231308
+    },
+    {
+      "thread_count": 4,
+      "dim1": 1024,
+      "dim2": 1024,
+      "time_s": 0.024946184,
+      "gflops": 86.084655
+    },
+    {
+      "thread_count": 4,
+      "dim1": 2048,
+      "dim2": 2048,
+      "time_s": 0.165633987,
+      "gflops": 103.721884
+    },
+    {
+      "thread_count": 8,
+      "dim1": 128,
+      "dim2": 128,
+      "time_s": 0.000060347,
+      "gflops": 69.503107
+    },
+    {
+      "thread_count": 8,
+      "dim1": 256,
+      "dim2": 256,
+      "time_s": 0.000560720,
+      "gflops": 59.841689
+    },
+    {
+      "thread_count": 8,
+      "dim1": 512,
+      "dim2": 512,
+      "time_s": 0.003057713,
+      "gflops": 87.789618
+    },
+    {
+      "thread_count": 8,
+      "dim1": 1024,
+      "dim2": 1024,
+      "time_s": 0.013071570,
+      "gflops": 164.286589
+    },
+    {
+      "thread_count": 8,
+      "dim1": 2048,
+      "dim2": 2048,
+      "time_s": 0.105878166,
+      "gflops": 162.260736
+    }
+  ]
+}
+}</script>
+<script type="application/json" class="bmb-result">{"file": "results/dgemm-openblas-1.json", "result":
+{
+  "version": "1.4.0",
+  "backend": "openblas",
+  "blas": "OpenBLAS 0.3.26 NO_LAPACKE DYNAMIC_ARCH NO_AFFINITY Haswell MAX_THREADS=64",
+  "verified": true,
+  "layout": "row",
+  "date": "2026-10-09T14:35:54Z",
+  "machine": {
+    "cpu": "Intel(R) Core(TM) Ultra 7 155U",
+    "logical_cpus": 14,
+    "numa_nodes": 1,
+    "caches": [
+      {"level": 1, "type": "data", "size_bytes": 49152},
+      {"level": 1, "type": "instruction", "size_bytes": 65536},
+      {"level": 2, "type": "unified", "size_bytes": 2097152},
+      {"level": 3, "type": "unified", "size_bytes": 12582912}
+    ],
+    "os": "Linux 6.6.87.1-microsoft-standard-WSL2 x86_64"
+  },
+  "routine": "dgemm",
+  "dim1_label": "Matrix dim1 (M=K)",
+  "dim2_label": "Matrix dim2 (N)",
+  "results": [
+    {
+      "thread_count": 1,
+      "dim1": 128,
+      "dim2": 128,
+      "time_s": 0.000368592,
+      "gflops": 11.379259
+    },
+    {
+      "thread_count": 1,
+      "dim1": 256,
+      "dim2": 256,
+      "time_s": 0.002916993,
+      "gflops": 11.503090
+    },
+    {
+      "thread_count": 1,
+      "dim1": 512,
+      "dim2": 512,
+      "time_s": 0.005853469,
+      "gflops": 45.859209
+    },
+    {
+      "thread_count": 1,
+      "dim1": 1024,
+      "dim2": 1024,
+      "time_s": 0.044802791,
+      "gflops": 47.931917
+    },
+    {
+      "thread_count": 1,
+      "dim1": 2048,
+      "dim2": 2048,
+      "time_s": 0.362355430,
+      "gflops": 47.411651
+    },
+    {
+      "thread_count": 2,
+      "dim1": 128,
+      "dim2": 128,
+      "time_s": 0.000065553,
+      "gflops": 63.983403
+    },
+    {
+      "thread_count": 2,
+      "dim1": 256,
+      "dim2": 256,
+      "time_s": 0.000434497,
+      "gflops": 77.225923
+    },
+    {
+      "thread_count": 2,
+      "dim1": 512,
+      "dim2": 512,
+      "time_s": 0.002652058,
+      "gflops": 101.217792
+    },
+    {
+      "thread_count": 2,
+      "dim1": 1024,
+      "dim2": 1024,
+      "time_s": 0.022515645,
+      "gflops": 95.377399
+    },
+    {
+      "thread_count": 2,
+      "dim1": 2048,
+      "dim2": 2048,
+      "time_s": 0.181781766,
+      "gflops": 94.508209
+    },
+    {
+      "thread_count": 4,
+      "dim1": 128,
+      "dim2": 128,
+      "time_s": 0.000121596,
+      "gflops": 34.493766
+    },
+    {
+      "thread_count": 4,
+      "dim1": 256,
+      "dim2": 256,
+      "time_s": 0.000866037,
+      "gflops": 38.744802
+    },
+    {
+      "thread_count": 4,
+      "dim1": 512,
+      "dim2": 512,
+      "time_s": 0.004905246,
+      "gflops": 54.724158
+    },
+    {
+      "thread_count": 4,
+      "dim1": 1024,
+      "dim2": 1024,
+      "time_s": 0.021373383,
+      "gflops": 100.474672
+    },
+    {
+      "thread_count": 4,
+      "dim1": 2048,
+      "dim2": 2048,
+      "time_s": 0.153462947,
+      "gflops": 111.947995
+    },
+    {
+      "thread_count": 8,
+      "dim1": 128,
+      "dim2": 128,
+      "time_s": 0.000045946,
+      "gflops": 91.287686
+    },
+    {
+      "thread_count": 8,
+      "dim1": 256,
+      "dim2": 256,
+      "time_s": 0.000258454,
+      "gflops": 129.827482
+    },
+    {
+      "thread_count": 8,
+      "dim1": 512,
+      "dim2": 512,
+      "time_s": 0.002942343,
+      "gflops": 91.231871
+    },
+    {
+      "thread_count": 8,
+      "dim1": 1024,
+      "dim2": 1024,
+      "time_s": 0.013668306,
+      "gflops": 157.114104
+    },
+    {
+      "thread_count": 8,
+      "dim1": 2048,
+      "dim2": 2048,
+      "time_s": 0.103996120,
+      "gflops": 165.197213
+    }
+  ]
+}
+}</script>
+<script type="application/json" class="bmb-result">{"file": "results/dgemm-openblas-2.json", "result":
+{
+  "version": "1.4.0",
+  "backend": "openblas",
+  "blas": "OpenBLAS 0.3.26 NO_LAPACKE DYNAMIC_ARCH NO_AFFINITY Haswell MAX_THREADS=64",
+  "verified": true,
+  "layout": "row",
+  "date": "2026-10-09T14:36:26Z",
+  "machine": {
+    "cpu": "Intel(R) Core(TM) Ultra 7 155U",
+    "logical_cpus": 14,
+    "numa_nodes": 1,
+    "caches": [
+      {"level": 1, "type": "data", "size_bytes": 49152},
+      {"level": 1, "type": "instruction", "size_bytes": 65536},
+      {"level": 2, "type": "unified", "size_bytes": 2097152},
+      {"level": 3, "type": "unified", "size_bytes": 12582912}
+    ],
+    "os": "Linux 6.6.87.1-microsoft-standard-WSL2 x86_64"
+  },
+  "routine": "dgemm",
+  "dim1_label": "Matrix dim1 (M=K)",
+  "dim2_label": "Matrix dim2 (N)",
+  "results": [
+    {
+      "thread_count": 1,
+      "dim1": 128,
+      "dim2": 128,
+      "time_s": 0.000368225,
+      "gflops": 11.390601
+    },
+    {
+      "thread_count": 1,
+      "dim1": 256,
+      "dim2": 256,
+      "time_s": 0.000894218,
+      "gflops": 37.523772
+    },
+    {
+      "thread_count": 1,
+      "dim1": 512,
+      "dim2": 512,
+      "time_s": 0.005178952,
+      "gflops": 51.832003
+    },
+    {
+      "thread_count": 1,
+      "dim1": 1024,
+      "dim2": 1024,
+      "time_s": 0.047684986,
+      "gflops": 45.034797
+    },
+    {
+      "thread_count": 1,
+      "dim1": 2048,
+      "dim2": 2048,
+      "time_s": 0.362783959,
+      "gflops": 47.355647
+    },
+    {
+      "thread_count": 2,
+      "dim1": 128,
+      "dim2": 128,
+      "time_s": 0.000061257,
+      "gflops": 68.470608
+    },
+    {
+      "thread_count": 2,
+      "dim1": 256,
+      "dim2": 256,
+      "time_s": 0.000393489,
+      "gflops": 85.274130
+    },
+    {
+      "thread_count": 2,
+      "dim1": 512,
+      "dim2": 512,
+      "time_s": 0.002672510,
+      "gflops": 100.443200
+    },
+    {
+      "thread_count": 2,
+      "dim1": 1024,
+      "dim2": 1024,
+      "time_s": 0.023840821,
+      "gflops": 90.075910
+    },
+    {
+      "thread_count": 2,
+      "dim1": 2048,
+      "dim2": 2048,
+      "time_s": 0.183472122,
+      "gflops": 93.637491
+    },
+    {
+      "thread_count": 4,
+      "dim1": 128,
+      "dim2": 128,
+      "time_s": 0.000122581,
+      "gflops": 34.216591
+    },
+    {
+      "thread_count": 4,
+      "dim1": 256,
+      "dim2": 256,
+      "time_s": 0.000817608,
+      "gflops": 41.039755
+    },
+    {
+      "thread_count": 4,
+      "dim1": 512,
+      "dim2": 512,
+      "time_s": 0.005392277,
+      "gflops": 49.781466
+    },
+    {
+      "thread_count": 4,
+      "dim1": 1024,
+      "dim2": 1024,
+      "time_s": 0.022118978,
+      "gflops": 97.087833
+    },
+    {
+      "thread_count": 4,
+      "dim1": 2048,
+      "dim2": 2048,
+      "time_s": 0.157939642,
+      "gflops": 108.774903
+    },
+    {
+      "thread_count": 8,
+      "dim1": 128,
+      "dim2": 128,
+      "time_s": 0.000051479,
+      "gflops": 81.476019
+    },
+    {
+      "thread_count": 8,
+      "dim1": 256,
+      "dim2": 256,
+      "time_s": 0.000295369,
+      "gflops": 113.601739
+    },
+    {
+      "thread_count": 8,
+      "dim1": 512,
+      "dim2": 512,
+      "time_s": 0.002157563,
+      "gflops": 124.416045
+    },
+    {
+      "thread_count": 8,
+      "dim1": 1024,
+      "dim2": 1024,
+      "time_s": 0.013192378,
+      "gflops": 162.782150
+    },
+    {
+      "thread_count": 8,
+      "dim1": 2048,
+      "dim2": 2048,
+      "time_s": 0.106605443,
+      "gflops": 161.153771
+    }
+  ]
+}
+}</script>
+<script type="application/json" class="bmb-result">{"file": "results/dgemm-openblas-3.json", "result":
+{
+  "version": "1.4.0",
+  "backend": "openblas",
+  "blas": "OpenBLAS 0.3.26 NO_LAPACKE DYNAMIC_ARCH NO_AFFINITY Haswell MAX_THREADS=64",
+  "verified": true,
+  "layout": "row",
+  "date": "2026-10-09T14:36:59Z",
+  "machine": {
+    "cpu": "Intel(R) Core(TM) Ultra 7 155U",
+    "logical_cpus": 14,
+    "numa_nodes": 1,
+    "caches": [
+      {"level": 1, "type": "data", "size_bytes": 49152},
+      {"level": 1, "type": "instruction", "size_bytes": 65536},
+      {"level": 2, "type": "unified", "size_bytes": 2097152},
+      {"level": 3, "type": "unified", "size_bytes": 12582912}
+    ],
+    "os": "Linux 6.6.87.1-microsoft-standard-WSL2 x86_64"
+  },
+  "routine": "dgemm",
+  "dim1_label": "Matrix dim1 (M=K)",
+  "dim2_label": "Matrix dim2 (N)",
+  "results": [
+    {
+      "thread_count": 1,
+      "dim1": 128,
+      "dim2": 128,
+      "time_s": 0.000183079,
+      "gflops": 22.909804
+    },
+    {
+      "thread_count": 1,
+      "dim1": 256,
+      "dim2": 256,
+      "time_s": 0.001470578,
+      "gflops": 22.817173
+    },
+    {
+      "thread_count": 1,
+      "dim1": 512,
+      "dim2": 512,
+      "time_s": 0.005213015,
+      "gflops": 51.493321
+    },
+    {
+      "thread_count": 1,
+      "dim1": 1024,
+      "dim2": 1024,
+      "time_s": 0.042962601,
+      "gflops": 49.984954
+    },
+    {
+      "thread_count": 1,
+      "dim1": 2048,
+      "dim2": 2048,
+      "time_s": 0.400072892,
+      "gflops": 42.941848
+    },
+    {
+      "thread_count": 2,
+      "dim1": 128,
+      "dim2": 128,
+      "time_s": 0.000071665,
+      "gflops": 58.526533
+    },
+    {
+      "thread_count": 2,
+      "dim1": 256,
+      "dim2": 256,
+      "time_s": 0.000358345,
+      "gflops": 93.637227
+    },
+    {
+      "thread_count": 2,
+      "dim1": 512,
+      "dim2": 512,
+      "time_s": 0.002639914,
+      "gflops": 101.683409
+    },
+    {
+      "thread_count": 2,
+      "dim1": 1024,
+      "dim2": 1024,
+      "time_s": 0.026182351,
+      "gflops": 82.020276
+    },
+    {
+      "thread_count": 2,
+      "dim1": 2048,
+      "dim2": 2048,
+      "time_s": 0.172624777,
+      "gflops": 99.521456
+    },
+    {
+      "thread_count": 4,
+      "dim1": 128,
+      "dim2": 128,
+      "time_s": 0.000097495,
+      "gflops": 43.020709
+    },
+    {
+      "thread_count": 4,
+      "dim1": 256,
+      "dim2": 256,
+      "time_s": 0.000773015,
+      "gflops": 43.407220
+    },
+    {
+      "thread_count": 4,
+      "dim1": 512,
+      "dim2": 512,
+      "time_s": 0.003083526,
+      "gflops": 87.054708
+    },
+    {
+      "thread_count": 4,
+      "dim1": 1024,
+      "dim2": 1024,
+      "time_s": 0.024392127,
+      "gflops": 88.040032
+    },
+    {
+      "thread_count": 4,
+      "dim1": 2048,
+      "dim2": 2048,
+      "time_s": 0.152603364,
+      "gflops": 112.578575
+    },
+    {
+      "thread_count": 8,
+      "dim1": 128,
+      "dim2": 128,
+      "time_s": 0.000033297,
+      "gflops": 125.966423
+    },
+    {
+      "thread_count": 8,
+      "dim1": 256,
+      "dim2": 256,
+      "time_s": 0.000196015,
+      "gflops": 171.182981
+    },
+    {
+      "thread_count": 8,
+      "dim1": 512,
+      "dim2": 512,
+      "time_s": 0.001573907,
+      "gflops": 170.553569
+    },
+    {
+      "thread_count": 8,
+      "dim1": 1024,
+      "dim2": 1024,
+      "time_s": 0.013807518,
+      "gflops": 155.530027
+    },
+    {
+      "thread_count": 8,
+      "dim1": 2048,
+      "dim2": 2048,
+      "time_s": 0.105043851,
+      "gflops": 163.549499
+    }
+  ]
+}
+}</script>
+<script type="application/json" class="bmb-result">{"file": "results/dgemm-openblas-4.json", "result":
+{
+  "version": "1.4.0",
+  "backend": "openblas",
+  "blas": "OpenBLAS 0.3.26 NO_LAPACKE DYNAMIC_ARCH NO_AFFINITY Haswell MAX_THREADS=64",
+  "verified": true,
+  "layout": "row",
+  "date": "2026-10-09T14:37:30Z",
+  "machine": {
+    "cpu": "Intel(R) Core(TM) Ultra 7 155U",
+    "logical_cpus": 14,
+    "numa_nodes": 1,
+    "caches": [
+      {"level": 1, "type": "data", "size_bytes": 49152},
+      {"level": 1, "type": "instruction", "size_bytes": 65536},
+      {"level": 2, "type": "unified", "size_bytes": 2097152},
+      {"level": 3, "type": "unified", "size_bytes": 12582912}
+    ],
+    "os": "Linux 6.6.87.1-microsoft-standard-WSL2 x86_64"
+  },
+  "routine": "dgemm",
+  "dim1_label": "Matrix dim1 (M=K)",
+  "dim2_label": "Matrix dim2 (N)",
+  "results": [
+    {
+      "thread_count": 1,
+      "dim1": 128,
+      "dim2": 128,
+      "time_s": 0.000105345,
+      "gflops": 39.814932
+    },
+    {
+      "thread_count": 1,
+      "dim1": 256,
+      "dim2": 256,
+      "time_s": 0.000784858,
+      "gflops": 42.752233
+    },
+    {
+      "thread_count": 1,
+      "dim1": 512,
+      "dim2": 512,
+      "time_s": 0.005176358,
+      "gflops": 51.857977
+    },
+    {
+      "thread_count": 1,
+      "dim1": 1024,
+      "dim2": 1024,
+      "time_s": 0.046327473,
+      "gflops": 46.354431
+    },
+    {
+      "thread_count": 1,
+      "dim1": 2048,
+      "dim2": 2048,
+      "time_s": 0.383538709,
+      "gflops": 44.793052
+    },
+    {
+      "thread_count": 2,
+      "dim1": 128,
+      "dim2": 128,
+      "time_s": 0.000052868,
+      "gflops": 79.335402
+    },
+    {
+      "thread_count": 2,
+      "dim1": 256,
+      "dim2": 256,
+      "time_s": 0.000356884,
+      "gflops": 94.020556
+    },
+    {
+      "thread_count": 2,
+      "dim1": 512,
+      "dim2": 512,
+      "time_s": 0.002656995,
+      "gflops": 101.029718
+    },
+    {
+      "thread_count": 2,
+      "dim1": 1024,
+      "dim2": 1024,
+      "time_s": 0.022540159,
+      "gflops": 95.273669
+    },
+    {
+      "thread_count": 2,
+      "dim1": 2048,
+      "dim2": 2048,
+      "time_s": 0.183525503,
+      "gflops": 93.610255
+    },
+    {
+      "thread_count": 4,
+      "dim1": 128,
+      "dim2": 128,
+      "time_s": 0.000097305,
+      "gflops": 43.104712
+    },
+    {
+      "thread_count": 4,
+      "dim1": 256,
+      "dim2": 256,
+      "time_s": 0.000748130,
+      "gflops": 44.851071
+    },
+    {
+      "thread_count": 4,
+      "dim1": 512,
+      "dim2": 512,
+      "time_s": 0.005828256,
+      "gflops": 46.057595
+    },
+    {
+      "thread_count": 4,
+      "dim1": 1024,
+      "dim2": 1024,
+      "time_s": 0.021533981,
+      "gflops": 99.725343
+    },
+    {
+      "thread_count": 4,
+      "dim1": 2048,
+      "dim2": 2048,
+      "time_s": 0.148144722,
+      "gflops": 115.966799
+    },
+    {
+      "thread_count": 8,
+      "dim1": 128,
+      "dim2": 128,
+      "time_s": 0.000068891,
+      "gflops": 60.883192
+    },
+    {
+      "thread_count": 8,
+      "dim1": 256,
+      "dim2": 256,
+      "time_s": 0.000383308,
+      "gflops": 87.539086
+    },
+    {
+      "thread_count": 8,
+      "dim1": 512,
+      "dim2": 512,
+      "time_s": 0.002949732,
+      "gflops": 91.003337
+    },
+    {
+      "thread_count": 8,
+      "dim1": 1024,
+      "dim2": 1024,
+      "time_s": 0.013490407,
+      "gflops": 159.185979
+    },
+    {
+      "thread_count": 8,
+      "dim1": 2048,
+      "dim2": 2048,
+      "time_s": 0.104244278,
+      "gflops": 164.803954
+    }
+  ]
+}
+}</script>
+<script type="application/json" class="bmb-result">{"file": "results/dgemv-blis-1.json", "result":
+{
+  "version": "1.4.0",
+  "backend": "blis",
+  "blas": "0.9.0",
+  "verified": true,
+  "layout": "row",
+  "date": "2026-10-09T14:36:25Z",
+  "machine": {
+    "cpu": "Intel(R) Core(TM) Ultra 7 155U",
+    "logical_cpus": 14,
+    "numa_nodes": 1,
+    "caches": [
+      {"level": 1, "type": "data", "size_bytes": 49152},
+      {"level": 1, "type": "instruction", "size_bytes": 65536},
+      {"level": 2, "type": "unified", "size_bytes": 2097152},
+      {"level": 3, "type": "unified", "size_bytes": 12582912}
+    ],
+    "os": "Linux 6.6.87.1-microsoft-standard-WSL2 x86_64"
+  },
+  "routine": "dgemv",
+  "dim1_label": "Matrix dim1 (M)",
+  "dim2_label": "Matrix dim2 (N)",
+  "results": [
+    {
+      "thread_count": 1,
+      "dim1": 256,
+      "dim2": 256,
+      "time_s": 0.000006060,
+      "gflops": 21.630471,
+      "gbytes_per_s": 87.535811
+    },
+    {
+      "thread_count": 1,
+      "dim1": 256,
+      "dim2": 512,
+      "time_s": 0.000011716,
+      "gflops": 22.374872,
+      "gbytes_per_s": 90.198703
+    },
+    {
+      "thread_count": 1,
+      "dim1": 256,
+      "dim2": 1024,
+      "time_s": 0.000025826,
+      "gflops": 20.301044,
+      "gbytes_per_s": 81.679982
+    },
+    {
+      "thread_count": 1,
+      "dim1": 256,
+      "dim2": 2048,
+      "time_s": 0.000069250,
+      "gflops": 15.141892,
+      "gbytes_per_s": 60.863307
+    },
+    {
+      "thread_count": 1,
+      "dim1": 256,
+      "dim2": 4096,
+      "time_s": 0.000155596,
+      "gflops": 13.478187,
+      "gbytes_per_s": 54.149670
+    },
+    {
+      "thread_count": 1,
+      "dim1": 512,
+      "dim2": 256,
+      "time_s": 0.000011854,
+      "gflops": 22.114625,
+      "gbytes_per_s": 89.322352
+    },
+    {
+      "thread_count": 1,
+      "dim1": 512,
+      "dim2": 512,
+      "time_s": 0.000026951,
+      "gflops": 19.453138,
+      "gbytes_per_s": 78.268484
+    },
+    {
+      "thread_count": 1,
+      "dim1": 512,
+      "dim2": 1024,
+      "time_s": 0.000071728,
+      "gflops": 14.618782,
+      "gbytes_per_s": 58.703547
+    },
+    {
+      "thread_count": 1,
+      "dim1": 512,
+      "dim2": 2048,
+      "time_s": 0.000178499,
+      "gflops": 11.748817,
+      "gbytes_per_s": 47.132948
+    },
+    {
+      "thread_count": 1,
+      "dim1": 512,
+      "dim2": 4096,
+      "time_s": 0.000470115,
+      "gflops": 8.921868,
+      "gbytes_per_s": 35.774600
+    },
+    {
+      "thread_count": 1,
+      "dim1": 1024,
+      "dim2": 256,
+      "time_s": 0.000032635,
+      "gflops": 16.065206,
+      "gbytes_per_s": 64.825617
+    },
+    {
+      "thread_count": 1,
+      "dim1": 1024,
+      "dim2": 512,
+      "time_s": 0.000081901,
+      "gflops": 12.802969,
+      "gbytes_per_s": 51.461936
+    },
+    {
+      "thread_count": 1,
+      "dim1": 1024,
+      "dim2": 1024,
+      "time_s": 0.000196603,
+      "gflops": 10.666938,
+      "gbytes_per_s": 42.792755
+    },
+    {
+      "thread_count": 1,
+      "dim1": 1024,
+      "dim2": 2048,
+      "time_s": 0.000461861,
+      "gflops": 9.081312,
+      "gbytes_per_s": 36.396197
+    },
+    {
+      "thread_count": 1,
+      "dim1": 1024,
+      "dim2": 4096,
+      "time_s": 0.001131370,
+      "gflops": 7.414558,
+      "gbytes_per_s": 29.701675
+    },
+    {
+      "thread_count": 1,
+      "dim1": 2048,
+      "dim2": 256,
+      "time_s": 0.000078726,
+      "gflops": 13.319310,
+      "gbytes_per_s": 53.719483
+    },
+    {
+      "thread_count": 1,
+      "dim1": 2048,
+      "dim2": 512,
+      "time_s": 0.000255789,
+      "gflops": 8.198758,
+      "gbytes_per_s": 32.939149
+    },
+    {
+      "thread_count": 1,
+      "dim1": 2048,
+      "dim2": 1024,
+      "time_s": 0.000597984,
+      "gflops": 7.014074,
+      "gbytes_per_s": 28.124793
+    },
+    {
+      "thread_count": 1,
+      "dim1": 2048,
+      "dim2": 2048,
+      "time_s": 0.001085396,
+      "gflops": 7.728615,
+      "gbytes_per_s": 30.959746
+    },
+    {
+      "thread_count": 1,
+      "dim1": 2048,
+      "dim2": 4096,
+      "time_s": 0.002148895,
+      "gflops": 7.807369,
+      "gbytes_per_s": 31.259973
+    },
+    {
+      "thread_count": 1,
+      "dim1": 4096,
+      "dim2": 256,
+      "time_s": 0.000199536,
+      "gflops": 10.510144,
+      "gbytes_per_s": 42.379280
+    },
+    {
+      "thread_count": 1,
+      "dim1": 4096,
+      "dim2": 512,
+      "time_s": 0.000544458,
+      "gflops": 7.703632,
+      "gbytes_per_s": 30.942420
+    },
+    {
+      "thread_count": 1,
+      "dim1": 4096,
+      "dim2": 1024,
+      "time_s": 0.001173567,
+      "gflops": 7.147958,
+      "gbytes_per_s": 28.654657
+    },
+    {
+      "thread_count": 1,
+      "dim1": 4096,
+      "dim2": 2048,
+      "time_s": 0.002317920,
+      "gflops": 7.238048,
+      "gbytes_per_s": 28.987534
+    },
+    {
+      "thread_count": 1,
+      "dim1": 4096,
+      "dim2": 4096,
+      "time_s": 0.004372618,
+      "gflops": 7.673762,
+      "gbytes_per_s": 30.717532
+    }
+  ]
+}
+}</script>
+<script type="application/json" class="bmb-result">{"file": "results/dgemv-blis-2.json", "result":
+{
+  "version": "1.4.0",
+  "backend": "blis",
+  "blas": "0.9.0",
+  "verified": true,
+  "layout": "row",
+  "date": "2026-10-09T14:36:57Z",
+  "machine": {
+    "cpu": "Intel(R) Core(TM) Ultra 7 155U",
+    "logical_cpus": 14,
+    "numa_nodes": 1,
+    "caches": [
+      {"level": 1, "type": "data", "size_bytes": 49152},
+      {"level": 1, "type": "instruction", "size_bytes": 65536},
+      {"level": 2, "type": "unified", "size_bytes": 2097152},
+      {"level": 3, "type": "unified", "size_bytes": 12582912}
+    ],
+    "os": "Linux 6.6.87.1-microsoft-standard-WSL2 x86_64"
+  },
+  "routine": "dgemv",
+  "dim1_label": "Matrix dim1 (M)",
+  "dim2_label": "Matrix dim2 (N)",
+  "results": [
+    {
+      "thread_count": 1,
+      "dim1": 256,
+      "dim2": 256,
+      "time_s": 0.000006007,
+      "gflops": 21.818424,
+      "gbytes_per_s": 88.296434
+    },
+    {
+      "thread_count": 1,
+      "dim1": 256,
+      "dim2": 512,
+      "time_s": 0.000011678,
+      "gflops": 22.447439,
+      "gbytes_per_s": 90.491239
+    },
+    {
+      "thread_count": 1,
+      "dim1": 256,
+      "dim2": 1024,
+      "time_s": 0.000027186,
+      "gflops": 19.285220,
+      "gbytes_per_s": 77.592879
+    },
+    {
+      "thread_count": 1,
+      "dim1": 256,
+      "dim2": 2048,
+      "time_s": 0.000069095,
+      "gflops": 15.175859,
+      "gbytes_per_s": 60.999841
+    },
+    {
+      "thread_count": 1,
+      "dim1": 256,
+      "dim2": 4096,
+      "time_s": 0.000182985,
+      "gflops": 11.460786,
+      "gbytes_per_s": 46.044605
+    },
+    {
+      "thread_count": 1,
+      "dim1": 512,
+      "dim2": 256,
+      "time_s": 0.000011891,
+      "gflops": 22.046276,
+      "gbytes_per_s": 89.046286
+    },
+    {
+      "thread_count": 1,
+      "dim1": 512,
+      "dim2": 512,
+      "time_s": 0.000030471,
+      "gflops": 17.206413,
+      "gbytes_per_s": 69.228926
+    },
+    {
+      "thread_count": 1,
+      "dim1": 512,
+      "dim2": 1024,
+      "time_s": 0.000071523,
+      "gflops": 14.660683,
+      "gbytes_per_s": 58.871804
+    },
+    {
+      "thread_count": 1,
+      "dim1": 512,
+      "dim2": 2048,
+      "time_s": 0.000209191,
+      "gflops": 10.025058,
+      "gbytes_per_s": 40.217715
+    },
+    {
+      "thread_count": 1,
+      "dim1": 512,
+      "dim2": 4096,
+      "time_s": 0.000454966,
+      "gflops": 9.218939,
+      "gbytes_per_s": 36.965786
+    },
+    {
+      "thread_count": 1,
+      "dim1": 1024,
+      "dim2": 256,
+      "time_s": 0.000025753,
+      "gflops": 20.358327,
+      "gbytes_per_s": 82.149032
+    },
+    {
+      "thread_count": 1,
+      "dim1": 1024,
+      "dim2": 512,
+      "time_s": 0.000072718,
+      "gflops": 14.419759,
+      "gbytes_per_s": 57.960670
+    },
+    {
+      "thread_count": 1,
+      "dim1": 1024,
+      "dim2": 1024,
+      "time_s": 0.000172283,
+      "gflops": 12.172716,
+      "gbytes_per_s": 48.833512
+    },
+    {
+      "thread_count": 1,
+      "dim1": 1024,
+      "dim2": 2048,
+      "time_s": 0.000478413,
+      "gflops": 8.767120,
+      "gbytes_per_s": 35.136972
+    },
+    {
+      "thread_count": 1,
+      "dim1": 1024,
+      "dim2": 4096,
+      "time_s": 0.001021648,
+      "gflops": 8.210859,
+      "gbytes_per_s": 32.891548
+    },
+    {
+      "thread_count": 1,
+      "dim1": 2048,
+      "dim2": 256,
+      "time_s": 0.000072934,
+      "gflops": 14.377053,
+      "gbytes_per_s": 57.985576
+    },
+    {
+      "thread_count": 1,
+      "dim1": 2048,
+      "dim2": 512,
+      "time_s": 0.000165998,
+      "gflops": 12.633598,
+      "gbytes_per_s": 50.756467
+    },
+    {
+      "thread_count": 1,
+      "dim1": 2048,
+      "dim2": 1024,
+      "time_s": 0.000525091,
+      "gflops": 7.987766,
+      "gbytes_per_s": 32.029069
+    },
+    {
+      "thread_count": 1,
+      "dim1": 2048,
+      "dim2": 2048,
+      "time_s": 0.001064128,
+      "gflops": 7.883082,
+      "gbytes_per_s": 31.578517
+    },
+    {
+      "thread_count": 1,
+      "dim1": 2048,
+      "dim2": 4096,
+      "time_s": 0.002157539,
+      "gflops": 7.776089,
+      "gbytes_per_s": 31.134733
+    },
+    {
+      "thread_count": 1,
+      "dim1": 4096,
+      "dim2": 256,
+      "time_s": 0.000167474,
+      "gflops": 12.522254,
+      "gbytes_per_s": 50.492566
+    },
+    {
+      "thread_count": 1,
+      "dim1": 4096,
+      "dim2": 512,
+      "time_s": 0.000492928,
+      "gflops": 8.508959,
+      "gbytes_per_s": 34.177097
+    },
+    {
+      "thread_count": 1,
+      "dim1": 4096,
+      "dim2": 1024,
+      "time_s": 0.001045256,
+      "gflops": 8.025410,
+      "gbytes_per_s": 32.172176
+    },
+    {
+      "thread_count": 1,
+      "dim1": 4096,
+      "dim2": 2048,
+      "time_s": 0.002346372,
+      "gflops": 7.150280,
+      "gbytes_per_s": 28.636032
+    },
+    {
+      "thread_count": 1,
+      "dim1": 4096,
+      "dim2": 4096,
+      "time_s": 0.004656466,
+      "gflops": 7.205987,
+      "gbytes_per_s": 28.845058
+    }
+  ]
+}
+}</script>
+<script type="application/json" class="bmb-result">{"file": "results/dgemv-blis-3.json", "result":
+{
+  "version": "1.4.0",
+  "backend": "blis",
+  "blas": "0.9.0",
+  "verified": true,
+  "layout": "row",
+  "date": "2026-10-09T14:37:29Z",
+  "machine": {
+    "cpu": "Intel(R) Core(TM) Ultra 7 155U",
+    "logical_cpus": 14,
+    "numa_nodes": 1,
+    "caches": [
+      {"level": 1, "type": "data", "size_bytes": 49152},
+      {"level": 1, "type": "instruction", "size_bytes": 65536},
+      {"level": 2, "type": "unified", "size_bytes": 2097152},
+      {"level": 3, "type": "unified", "size_bytes": 12582912}
+    ],
+    "os": "Linux 6.6.87.1-microsoft-standard-WSL2 x86_64"
+  },
+  "routine": "dgemv",
+  "dim1_label": "Matrix dim1 (M)",
+  "dim2_label": "Matrix dim2 (N)",
+  "results": [
+    {
+      "thread_count": 1,
+      "dim1": 256,
+      "dim2": 256,
+      "time_s": 0.000006083,
+      "gflops": 21.548680,
+      "gbytes_per_s": 87.204814
+    },
+    {
+      "thread_count": 1,
+      "dim1": 256,
+      "dim2": 512,
+      "time_s": 0.000011809,
+      "gflops": 22.199602,
+      "gbytes_per_s": 89.492145
+    },
+    {
+      "thread_count": 1,
+      "dim1": 256,
+      "dim2": 1024,
+      "time_s": 0.000027508,
+      "gflops": 19.059474,
+      "gbytes_per_s": 76.684601
+    },
+    {
+      "thread_count": 1,
+      "dim1": 256,
+      "dim2": 2048,
+      "time_s": 0.000069208,
+      "gflops": 15.151081,
+      "gbytes_per_s": 60.900243
+    },
+    {
+      "thread_count": 1,
+      "dim1": 256,
+      "dim2": 4096,
+      "time_s": 0.000217103,
+      "gflops": 9.659710,
+      "gbytes_per_s": 38.808639
+    },
+    {
+      "thread_count": 1,
+      "dim1": 512,
+      "dim2": 256,
+      "time_s": 0.000011927,
+      "gflops": 21.978809,
+      "gbytes_per_s": 88.773782
+    },
+    {
+      "thread_count": 1,
+      "dim1": 512,
+      "dim2": 512,
+      "time_s": 0.000025935,
+      "gflops": 20.215202,
+      "gbytes_per_s": 81.334602
+    },
+    {
+      "thread_count": 1,
+      "dim1": 512,
+      "dim2": 1024,
+      "time_s": 0.000073015,
+      "gflops": 14.361104,
+      "gbytes_per_s": 57.668808
+    },
+    {
+      "thread_count": 1,
+      "dim1": 512,
+      "dim2": 2048,
+      "time_s": 0.000166967,
+      "gflops": 12.560278,
+      "gbytes_per_s": 50.388304
+    },
+    {
+      "thread_count": 1,
+      "dim1": 512,
+      "dim2": 4096,
+      "time_s": 0.000457977,
+      "gflops": 9.158329,
+      "gbytes_per_s": 36.722752
+    },
+    {
+      "thread_count": 1,
+      "dim1": 1024,
+      "dim2": 256,
+      "time_s": 0.000027229,
+      "gflops": 19.254765,
+      "gbytes_per_s": 77.695986
+    },
+    {
+      "thread_count": 1,
+      "dim1": 1024,
+      "dim2": 512,
+      "time_s": 0.000077240,
+      "gflops": 13.575557,
+      "gbytes_per_s": 54.567375
+    },
+    {
+      "thread_count": 1,
+      "dim1": 1024,
+      "dim2": 1024,
+      "time_s": 0.000189810,
+      "gflops": 11.048691,
+      "gbytes_per_s": 44.324240
+    },
+    {
+      "thread_count": 1,
+      "dim1": 1024,
+      "dim2": 2048,
+      "time_s": 0.000466238,
+      "gflops": 8.996058,
+      "gbytes_per_s": 36.054513
+    },
+    {
+      "thread_count": 1,
+      "dim1": 1024,
+      "dim2": 4096,
+      "time_s": 0.001023948,
+      "gflops": 8.192416,
+      "gbytes_per_s": 32.817667
+    },
+    {
+      "thread_count": 1,
+      "dim1": 2048,
+      "dim2": 256,
+      "time_s": 0.000074257,
+      "gflops": 14.120904,
+      "gbytes_per_s": 56.952476
+    },
+    {
+      "thread_count": 1,
+      "dim1": 2048,
+      "dim2": 512,
+      "time_s": 0.000205577,
+      "gflops": 10.201297,
+      "gbytes_per_s": 40.984507
+    },
+    {
+      "thread_count": 1,
+      "dim1": 2048,
+      "dim2": 1024,
+      "time_s": 0.000481392,
+      "gflops": 8.712866,
+      "gbytes_per_s": 34.936551
+    },
+    {
+      "thread_count": 1,
+      "dim1": 2048,
+      "dim2": 2048,
+      "time_s": 0.001056295,
+      "gflops": 7.941539,
+      "gbytes_per_s": 31.812689
+    },
+    {
+      "thread_count": 1,
+      "dim1": 2048,
+      "dim2": 4096,
+      "time_s": 0.002165559,
+      "gflops": 7.747291,
+      "gbytes_per_s": 31.019427
+    },
+    {
+      "thread_count": 1,
+      "dim1": 4096,
+      "dim2": 256,
+      "time_s": 0.000183165,
+      "gflops": 11.449524,
+      "gbytes_per_s": 46.167073
+    },
+    {
+      "thread_count": 1,
+      "dim1": 4096,
+      "dim2": 512,
+      "time_s": 0.000593335,
+      "gflops": 7.069032,
+      "gbytes_per_s": 28.393484
+    },
+    {
+      "thread_count": 1,
+      "dim1": 4096,
+      "dim2": 1024,
+      "time_s": 0.001125994,
+      "gflops": 7.449958,
+      "gbytes_per_s": 29.865310
+    },
+    {
+      "thread_count": 1,
+      "dim1": 4096,
+      "dim2": 2048,
+      "time_s": 0.002840984,
+      "gflops": 5.905424,
+      "gbytes_per_s": 23.650532
+    },
+    {
+      "thread_count": 1,
+      "dim1": 4096,
+      "dim2": 4096,
+      "time_s": 0.004976683,
+      "gflops": 6.742329,
+      "gbytes_per_s": 26.989067
+    }
+  ]
+}
+}</script>
+<script type="application/json" class="bmb-result">{"file": "results/dgemv-blis-4.json", "result":
+{
+  "version": "1.4.0",
+  "backend": "blis",
+  "blas": "0.9.0",
+  "verified": true,
+  "layout": "row",
+  "date": "2026-10-09T14:38:01Z",
+  "machine": {
+    "cpu": "Intel(R) Core(TM) Ultra 7 155U",
+    "logical_cpus": 14,
+    "numa_nodes": 1,
+    "caches": [
+      {"level": 1, "type": "data", "size_bytes": 49152},
+      {"level": 1, "type": "instruction", "size_bytes": 65536},
+      {"level": 2, "type": "unified", "size_bytes": 2097152},
+      {"level": 3, "type": "unified", "size_bytes": 12582912}
+    ],
+    "os": "Linux 6.6.87.1-microsoft-standard-WSL2 x86_64"
+  },
+  "routine": "dgemv",
+  "dim1_label": "Matrix dim1 (M)",
+  "dim2_label": "Matrix dim2 (N)",
+  "results": [
+    {
+      "thread_count": 1,
+      "dim1": 256,
+      "dim2": 256,
+      "time_s": 0.000006885,
+      "gflops": 19.037327,
+      "gbytes_per_s": 77.041684
+    },
+    {
+      "thread_count": 1,
+      "dim1": 256,
+      "dim2": 512,
+      "time_s": 0.000013057,
+      "gflops": 20.076674,
+      "gbytes_per_s": 80.934092
+    },
+    {
+      "thread_count": 1,
+      "dim1": 256,
+      "dim2": 1024,
+      "time_s": 0.000031310,
+      "gflops": 16.745244,
+      "gbytes_per_s": 67.373441
+    },
+    {
+      "thread_count": 1,
+      "dim1": 256,
+      "dim2": 2048,
+      "time_s": 0.000086022,
+      "gflops": 12.189626,
+      "gbytes_per_s": 48.996582
+    },
+    {
+      "thread_count": 1,
+      "dim1": 256,
+      "dim2": 4096,
+      "time_s": 0.000176865,
+      "gflops": 11.857360,
+      "gbytes_per_s": 47.637871
+    },
+    {
+      "thread_count": 1,
+      "dim1": 512,
+      "dim2": 256,
+      "time_s": 0.000013391,
+      "gflops": 19.576760,
+      "gbytes_per_s": 79.071756
+    },
+    {
+      "thread_count": 1,
+      "dim1": 512,
+      "dim2": 512,
+      "time_s": 0.000030757,
+      "gflops": 17.045951,
+      "gbytes_per_s": 68.583319
+    },
+    {
+      "thread_count": 1,
+      "dim1": 512,
+      "dim2": 1024,
+      "time_s": 0.000081800,
+      "gflops": 12.818778,
+      "gbytes_per_s": 51.475404
+    },
+    {
+      "thread_count": 1,
+      "dim1": 512,
+      "dim2": 2048,
+      "time_s": 0.000181111,
+      "gflops": 11.579374,
+      "gbytes_per_s": 46.453192
+    },
+    {
+      "thread_count": 1,
+      "dim1": 512,
+      "dim2": 4096,
+      "time_s": 0.000533340,
+      "gflops": 7.864222,
+      "gbytes_per_s": 31.533686
+    },
+    {
+      "thread_count": 1,
+      "dim1": 1024,
+      "dim2": 256,
+      "time_s": 0.000035340,
+      "gflops": 14.835331,
+      "gbytes_per_s": 59.862877
+    },
+    {
+      "thread_count": 1,
+      "dim1": 1024,
+      "dim2": 512,
+      "time_s": 0.000085478,
+      "gflops": 12.267203,
+      "gbytes_per_s": 49.308407
+    },
+    {
+      "thread_count": 1,
+      "dim1": 1024,
+      "dim2": 1024,
+      "time_s": 0.000187016,
+      "gflops": 11.213757,
+      "gbytes_per_s": 44.986440
+    },
+    {
+      "thread_count": 1,
+      "dim1": 1024,
+      "dim2": 2048,
+      "time_s": 0.000494047,
+      "gflops": 8.489686,
+      "gbytes_per_s": 34.025070
+    },
+    {
+      "thread_count": 1,
+      "dim1": 1024,
+      "dim2": 4096,
+      "time_s": 0.001085177,
+      "gflops": 7.730175,
+      "gbytes_per_s": 30.965994
+    },
+    {
+      "thread_count": 1,
+      "dim1": 2048,
+      "dim2": 256,
+      "time_s": 0.000081250,
+      "gflops": 12.905551,
+      "gbytes_per_s": 52.050708
+    },
+    {
+      "thread_count": 1,
+      "dim1": 2048,
+      "dim2": 512,
+      "time_s": 0.000187563,
+      "gflops": 11.181054,
+      "gbytes_per_s": 44.920757
+    },
+    {
+      "thread_count": 1,
+      "dim1": 2048,
+      "dim2": 1024,
+      "time_s": 0.000511572,
+      "gflops": 8.198854,
+      "gbytes_per_s": 32.875482
+    },
+    {
+      "thread_count": 1,
+      "dim1": 2048,
+      "dim2": 2048,
+      "time_s": 0.001118009,
+      "gflops": 7.503167,
+      "gbytes_per_s": 30.056631
+    },
+    {
+      "thread_count": 1,
+      "dim1": 2048,
+      "dim2": 4096,
+      "time_s": 0.002373278,
+      "gflops": 7.069217,
+      "gbytes_per_s": 28.304480
+    },
+    {
+      "thread_count": 1,
+      "dim1": 4096,
+      "dim2": 256,
+      "time_s": 0.000188562,
+      "gflops": 11.121817,
+      "gbytes_per_s": 44.845685
+    },
+    {
+      "thread_count": 1,
+      "dim1": 4096,
+      "dim2": 512,
+      "time_s": 0.000527566,
+      "gflops": 7.950292,
+      "gbytes_per_s": 31.933157
+    },
+    {
+      "thread_count": 1,
+      "dim1": 4096,
+      "dim2": 1024,
+      "time_s": 0.001698715,
+      "gflops": 4.938208,
+      "gbytes_per_s": 19.796234
+    },
+    {
+      "thread_count": 1,
+      "dim1": 4096,
+      "dim2": 2048,
+      "time_s": 0.002334914,
+      "gflops": 7.185368,
+      "gbytes_per_s": 28.776556
+    },
+    {
+      "thread_count": 1,
+      "dim1": 4096,
+      "dim2": 4096,
+      "time_s": 0.004607155,
+      "gflops": 7.283113,
+      "gbytes_per_s": 29.153791
+    }
+  ]
+}
+}</script>
+<script type="application/json" class="bmb-result">{"file": "results/dgemv-openblas-1.json", "result":
+{
+  "version": "1.4.0",
+  "backend": "openblas",
+  "blas": "OpenBLAS 0.3.26 NO_LAPACKE DYNAMIC_ARCH NO_AFFINITY Haswell MAX_THREADS=64",
+  "verified": true,
+  "layout": "row",
+  "date": "2026-10-09T14:36:08Z",
+  "machine": {
+    "cpu": "Intel(R) Core(TM) Ultra 7 155U",
+    "logical_cpus": 14,
+    "numa_nodes": 1,
+    "caches": [
+      {"level": 1, "type": "data", "size_bytes": 49152},
+      {"level": 1, "type": "instruction", "size_bytes": 65536},
+      {"level": 2, "type": "unified", "size_bytes": 2097152},
+      {"level": 3, "type": "unified", "size_bytes": 12582912}
+    ],
+    "os": "Linux 6.6.87.1-microsoft-standard-WSL2 x86_64"
+  },
+  "routine": "dgemv",
+  "dim1_label": "Matrix dim1 (M)",
+  "dim2_label": "Matrix dim2 (N)",
+  "results": [
+    {
+      "thread_count": 1,
+      "dim1": 256,
+      "dim2": 256,
+      "time_s": 0.000008366,
+      "gflops": 15.666714,
+      "gbytes_per_s": 63.401232
+    },
+    {
+      "thread_count": 1,
+      "dim1": 256,
+      "dim2": 512,
+      "time_s": 0.000016375,
+      "gflops": 16.008794,
+      "gbytes_per_s": 64.535450
+    },
+    {
+      "thread_count": 1,
+      "dim1": 256,
+      "dim2": 1024,
+      "time_s": 0.000045450,
+      "gflops": 11.535490,
+      "gbytes_per_s": 46.412321
+    },
+    {
+      "thread_count": 1,
+      "dim1": 256,
+      "dim2": 2048,
+      "time_s": 0.000100113,
+      "gflops": 10.473924,
+      "gbytes_per_s": 42.100267
+    },
+    {
+      "thread_count": 1,
+      "dim1": 256,
+      "dim2": 4096,
+      "time_s": 0.000328370,
+      "gflops": 6.386552,
+      "gbytes_per_s": 25.658471
+    },
+    {
+      "thread_count": 1,
+      "dim1": 512,
+      "dim2": 256,
+      "time_s": 0.000012486,
+      "gflops": 20.994474,
+      "gbytes_per_s": 84.797992
+    },
+    {
+      "thread_count": 1,
+      "dim1": 512,
+      "dim2": 512,
+      "time_s": 0.000027772,
+      "gflops": 18.878295,
+      "gbytes_per_s": 75.955639
+    },
+    {
+      "thread_count": 1,
+      "dim1": 512,
+      "dim2": 1024,
+      "time_s": 0.000125509,
+      "gflops": 8.354588,
+      "gbytes_per_s": 33.548893
+    },
+    {
+      "thread_count": 1,
+      "dim1": 512,
+      "dim2": 2048,
+      "time_s": 0.000362171,
+      "gflops": 5.790502,
+      "gbytes_per_s": 23.229867
+    },
+    {
+      "thread_count": 1,
+      "dim1": 512,
+      "dim2": 4096,
+      "time_s": 0.000601859,
+      "gflops": 6.968915,
+      "gbytes_per_s": 27.943714
+    },
+    {
+      "thread_count": 1,
+      "dim1": 1024,
+      "dim2": 256,
+      "time_s": 0.000024832,
+      "gflops": 21.113402,
+      "gbytes_per_s": 85.195876
+    },
+    {
+      "thread_count": 1,
+      "dim1": 1024,
+      "dim2": 512,
+      "time_s": 0.000080067,
+      "gflops": 13.096232,
+      "gbytes_per_s": 52.640713
+    },
+    {
+      "thread_count": 1,
+      "dim1": 1024,
+      "dim2": 1024,
+      "time_s": 0.000196332,
+      "gflops": 10.681662,
+      "gbytes_per_s": 42.851822
+    },
+    {
+      "thread_count": 1,
+      "dim1": 1024,
+      "dim2": 2048,
+      "time_s": 0.000534055,
+      "gflops": 7.853693,
+      "gbytes_per_s": 31.476129
+    },
+    {
+      "thread_count": 1,
+      "dim1": 1024,
+      "dim2": 4096,
+      "time_s": 0.001200373,
+      "gflops": 6.988334,
+      "gbytes_per_s": 27.994285
+    },
+    {
+      "thread_count": 1,
+      "dim1": 2048,
+      "dim2": 256,
+      "time_s": 0.000111191,
+      "gflops": 9.430404,
+      "gbytes_per_s": 38.034733
+    },
+    {
+      "thread_count": 1,
+      "dim1": 2048,
+      "dim2": 512,
+      "time_s": 0.000236324,
+      "gflops": 8.874054,
+      "gbytes_per_s": 35.652206
+    },
+    {
+      "thread_count": 1,
+      "dim1": 2048,
+      "dim2": 1024,
+      "time_s": 0.000595254,
+      "gflops": 7.046242,
+      "gbytes_per_s": 28.253781
+    },
+    {
+      "thread_count": 1,
+      "dim1": 2048,
+      "dim2": 2048,
+      "time_s": 0.001118691,
+      "gflops": 7.498593,
+      "gbytes_per_s": 30.038307
+    },
+    {
+      "thread_count": 1,
+      "dim1": 2048,
+      "dim2": 4096,
+      "time_s": 0.002399379,
+      "gflops": 6.992316,
+      "gbytes_per_s": 27.996577
+    },
+    {
+      "thread_count": 1,
+      "dim1": 4096,
+      "dim2": 256,
+      "time_s": 0.000228103,
+      "gflops": 9.193882,
+      "gbytes_per_s": 37.071814
+    },
+    {
+      "thread_count": 1,
+      "dim1": 4096,
+      "dim2": 512,
+      "time_s": 0.000949285,
+      "gflops": 4.418382,
+      "gbytes_per_s": 17.746881
+    },
+    {
+      "thread_count": 1,
+      "dim1": 4096,
+      "dim2": 1024,
+      "time_s": 0.001179095,
+      "gflops": 7.114446,
+      "gbytes_per_s": 28.520314
+    },
+    {
+      "thread_count": 1,
+      "dim1": 4096,
+      "dim2": 2048,
+      "time_s": 0.003125137,
+      "gflops": 5.368474,
+      "gbytes_per_s": 21.500108
+    },
+    {
+      "thread_count": 1,
+      "dim1": 4096,
+      "dim2": 4096,
+      "time_s": 0.008158389,
+      "gflops": 4.112875,
+      "gbytes_per_s": 16.463548
+    }
+  ]
+}
+}</script>
+<script type="application/json" class="bmb-result">{"file": "results/dgemv-openblas-2.json", "result":
+{
+  "version": "1.4.0",
+  "backend": "openblas",
+  "blas": "OpenBLAS 0.3.26 NO_LAPACKE DYNAMIC_ARCH NO_AFFINITY Haswell MAX_THREADS=64",
+  "verified": true,
+  "layout": "row",
+  "date": "2026-10-09T14:36:41Z",
+  "machine": {
+    "cpu": "Intel(R) Core(TM) Ultra 7 155U",
+    "logical_cpus": 14,
+    "numa_nodes": 1,
+    "caches": [
+      {"level": 1, "type": "data", "size_bytes": 49152},
+      {"level": 1, "type": "instruction", "size_bytes": 65536},
+      {"level": 2, "type": "unified", "size_bytes": 2097152},
+      {"level": 3, "type": "unified", "size_bytes": 12582912}
+    ],
+    "os": "Linux 6.6.87.1-microsoft-standard-WSL2 x86_64"
+  },
+  "routine": "dgemv",
+  "dim1_label": "Matrix dim1 (M)",
+  "dim2_label": "Matrix dim2 (N)",
+  "results": [
+    {
+      "thread_count": 1,
+      "dim1": 256,
+      "dim2": 256,
+      "time_s": 0.000007649,
+      "gflops": 17.136242,
+      "gbytes_per_s": 69.348230
+    },
+    {
+      "thread_count": 1,
+      "dim1": 256,
+      "dim2": 512,
+      "time_s": 0.000015285,
+      "gflops": 17.150035,
+      "gbytes_per_s": 69.136078
+    },
+    {
+      "thread_count": 1,
+      "dim1": 256,
+      "dim2": 1024,
+      "time_s": 0.000036598,
+      "gflops": 14.325592,
+      "gbytes_per_s": 57.638122
+    },
+    {
+      "thread_count": 1,
+      "dim1": 256,
+      "dim2": 2048,
+      "time_s": 0.000158579,
+      "gflops": 6.612326,
+      "gbytes_per_s": 26.578450
+    },
+    {
+      "thread_count": 1,
+      "dim1": 256,
+      "dim2": 4096,
+      "time_s": 0.000411552,
+      "gflops": 5.095716,
+      "gbytes_per_s": 20.472436
+    },
+    {
+      "thread_count": 1,
+      "dim1": 512,
+      "dim2": 256,
+      "time_s": 0.000011156,
+      "gflops": 23.498555,
+      "gbytes_per_s": 94.912131
+    },
+    {
+      "thread_count": 1,
+      "dim1": 512,
+      "dim2": 512,
+      "time_s": 0.000030240,
+      "gflops": 17.337566,
+      "gbytes_per_s": 69.756613
+    },
+    {
+      "thread_count": 1,
+      "dim1": 512,
+      "dim2": 1024,
+      "time_s": 0.000102235,
+      "gflops": 10.256527,
+      "gbytes_per_s": 41.186365
+    },
+    {
+      "thread_count": 1,
+      "dim1": 512,
+      "dim2": 2048,
+      "time_s": 0.000363401,
+      "gflops": 5.770903,
+      "gbytes_per_s": 23.151241
+    },
+    {
+      "thread_count": 1,
+      "dim1": 512,
+      "dim2": 4096,
+      "time_s": 0.000633957,
+      "gflops": 6.616070,
+      "gbytes_per_s": 26.528891
+    },
+    {
+      "thread_count": 1,
+      "dim1": 1024,
+      "dim2": 256,
+      "time_s": 0.000028791,
+      "gflops": 18.210451,
+      "gbytes_per_s": 73.482016
+    },
+    {
+      "thread_count": 1,
+      "dim1": 1024,
+      "dim2": 512,
+      "time_s": 0.000088807,
+      "gflops": 11.807357,
+      "gbytes_per_s": 47.460042
+    },
+    {
+      "thread_count": 1,
+      "dim1": 1024,
+      "dim2": 1024,
+      "time_s": 0.000209141,
+      "gflops": 10.027455,
+      "gbytes_per_s": 40.227330
+    },
+    {
+      "thread_count": 1,
+      "dim1": 1024,
+      "dim2": 2048,
+      "time_s": 0.000537490,
+      "gflops": 7.803501,
+      "gbytes_per_s": 31.274971
+    },
+    {
+      "thread_count": 1,
+      "dim1": 1024,
+      "dim2": 4096,
+      "time_s": 0.001212936,
+      "gflops": 6.915953,
+      "gbytes_per_s": 27.704334
+    },
+    {
+      "thread_count": 1,
+      "dim1": 2048,
+      "dim2": 256,
+      "time_s": 0.000105687,
+      "gflops": 9.921523,
+      "gbytes_per_s": 40.015517
+    },
+    {
+      "thread_count": 1,
+      "dim1": 2048,
+      "dim2": 512,
+      "time_s": 0.000211541,
+      "gflops": 9.913690,
+      "gbytes_per_s": 39.829026
+    },
+    {
+      "thread_count": 1,
+      "dim1": 2048,
+      "dim2": 1024,
+      "time_s": 0.000598174,
+      "gflops": 7.011846,
+      "gbytes_per_s": 28.115859
+    },
+    {
+      "thread_count": 1,
+      "dim1": 2048,
+      "dim2": 2048,
+      "time_s": 0.001157994,
+      "gflops": 7.244086,
+      "gbytes_per_s": 29.018789
+    },
+    {
+      "thread_count": 1,
+      "dim1": 2048,
+      "dim2": 4096,
+      "time_s": 0.002459885,
+      "gflops": 6.820325,
+      "gbytes_per_s": 27.307943
+    },
+    {
+      "thread_count": 1,
+      "dim1": 4096,
+      "dim2": 256,
+      "time_s": 0.000251160,
+      "gflops": 8.349865,
+      "gbytes_per_s": 33.668546
+    },
+    {
+      "thread_count": 1,
+      "dim1": 4096,
+      "dim2": 512,
+      "time_s": 0.000602333,
+      "gflops": 6.963431,
+      "gbytes_per_s": 27.969326
+    },
+    {
+      "thread_count": 1,
+      "dim1": 4096,
+      "dim2": 1024,
+      "time_s": 0.001159745,
+      "gflops": 7.233149,
+      "gbytes_per_s": 28.996167
+    },
+    {
+      "thread_count": 1,
+      "dim1": 4096,
+      "dim2": 2048,
+      "time_s": 0.002374739,
+      "gflops": 7.064867,
+      "gbytes_per_s": 28.293966
+    },
+    {
+      "thread_count": 1,
+      "dim1": 4096,
+      "dim2": 4096,
+      "time_s": 0.005233520,
+      "gflops": 6.411446,
+      "gbytes_per_s": 25.664568
+    }
+  ]
+}
+}</script>
+<script type="application/json" class="bmb-result">{"file": "results/dgemv-openblas-3.json", "result":
+{
+  "version": "1.4.0",
+  "backend": "openblas",
+  "blas": "OpenBLAS 0.3.26 NO_LAPACKE DYNAMIC_ARCH NO_AFFINITY Haswell MAX_THREADS=64",
+  "verified": true,
+  "layout": "row",
+  "date": "2026-10-09T14:37:13Z",
+  "machine": {
+    "cpu": "Intel(R) Core(TM) Ultra 7 155U",
+    "logical_cpus": 14,
+    "numa_nodes": 1,
+    "caches": [
+      {"level": 1, "type": "data", "size_bytes": 49152},
+      {"level": 1, "type": "instruction", "size_bytes": 65536},
+      {"level": 2, "type": "unified", "size_bytes": 2097152},
+      {"level": 3, "type": "unified", "size_bytes": 12582912}
+    ],
+    "os": "Linux 6.6.87.1-microsoft-standard-WSL2 x86_64"
+  },
+  "routine": "dgemv",
+  "dim1_label": "Matrix dim1 (M)",
+  "dim2_label": "Matrix dim2 (N)",
+  "results": [
+    {
+      "thread_count": 1,
+      "dim1": 256,
+      "dim2": 256,
+      "time_s": 0.000008616,
+      "gflops": 15.213430,
+      "gbytes_per_s": 61.566851
+    },
+    {
+      "thread_count": 1,
+      "dim1": 256,
+      "dim2": 512,
+      "time_s": 0.000016366,
+      "gflops": 16.017598,
+      "gbytes_per_s": 64.570940
+    },
+    {
+      "thread_count": 1,
+      "dim1": 256,
+      "dim2": 1024,
+      "time_s": 0.000048355,
+      "gflops": 10.842478,
+      "gbytes_per_s": 43.624031
+    },
+    {
+      "thread_count": 1,
+      "dim1": 256,
+      "dim2": 2048,
+      "time_s": 0.000101262,
+      "gflops": 10.355079,
+      "gbytes_per_s": 41.622563
+    },
+    {
+      "thread_count": 1,
+      "dim1": 256,
+      "dim2": 4096,
+      "time_s": 0.000346020,
+      "gflops": 6.060783,
+      "gbytes_per_s": 24.349668
+    },
+    {
+      "thread_count": 1,
+      "dim1": 512,
+      "dim2": 256,
+      "time_s": 0.000017836,
+      "gflops": 14.697301,
+      "gbytes_per_s": 59.363317
+    },
+    {
+      "thread_count": 1,
+      "dim1": 512,
+      "dim2": 512,
+      "time_s": 0.000039896,
+      "gflops": 13.141368,
+      "gbytes_per_s": 52.873471
+    },
+    {
+      "thread_count": 1,
+      "dim1": 512,
+      "dim2": 1024,
+      "time_s": 0.000106684,
+      "gflops": 9.828803,
+      "gbytes_per_s": 39.468786
+    },
+    {
+      "thread_count": 1,
+      "dim1": 512,
+      "dim2": 2048,
+      "time_s": 0.000303970,
+      "gflops": 6.899207,
+      "gbytes_per_s": 27.677679
+    },
+    {
+      "thread_count": 1,
+      "dim1": 512,
+      "dim2": 4096,
+      "time_s": 0.000856598,
+      "gflops": 4.896467,
+      "gbytes_per_s": 19.633686
+    },
+    {
+      "thread_count": 1,
+      "dim1": 1024,
+      "dim2": 256,
+      "time_s": 0.000030270,
+      "gflops": 17.320383,
+      "gbytes_per_s": 69.890453
+    },
+    {
+      "thread_count": 1,
+      "dim1": 1024,
+      "dim2": 512,
+      "time_s": 0.000098603,
+      "gflops": 10.634321,
+      "gbytes_per_s": 42.744987
+    },
+    {
+      "thread_count": 1,
+      "dim1": 1024,
+      "dim2": 1024,
+      "time_s": 0.000317126,
+      "gflops": 6.612993,
+      "gbytes_per_s": 26.529468
+    },
+    {
+      "thread_count": 1,
+      "dim1": 1024,
+      "dim2": 2048,
+      "time_s": 0.000840544,
+      "gflops": 4.989987,
+      "gbytes_per_s": 19.998934
+    },
+    {
+      "thread_count": 1,
+      "dim1": 1024,
+      "dim2": 4096,
+      "time_s": 0.001155688,
+      "gflops": 7.258540,
+      "gbytes_per_s": 29.076692
+    },
+    {
+      "thread_count": 1,
+      "dim1": 2048,
+      "dim2": 256,
+      "time_s": 0.000069267,
+      "gflops": 15.138175,
+      "gbytes_per_s": 61.055337
+    },
+    {
+      "thread_count": 1,
+      "dim1": 2048,
+      "dim2": 512,
+      "time_s": 0.000172801,
+      "gflops": 12.136226,
+      "gbytes_per_s": 48.758236
+    },
+    {
+      "thread_count": 1,
+      "dim1": 2048,
+      "dim2": 1024,
+      "time_s": 0.000536135,
+      "gflops": 7.823224,
+      "gbytes_per_s": 31.369293
+    },
+    {
+      "thread_count": 1,
+      "dim1": 2048,
+      "dim2": 2048,
+      "time_s": 0.001128029,
+      "gflops": 7.436518,
+      "gbytes_per_s": 29.789645
+    },
+    {
+      "thread_count": 1,
+      "dim1": 2048,
+      "dim2": 4096,
+      "time_s": 0.002512237,
+      "gflops": 6.678198,
+      "gbytes_per_s": 26.738879
+    },
+    {
+      "thread_count": 1,
+      "dim1": 4096,
+      "dim2": 256,
+      "time_s": 0.000244583,
+      "gflops": 8.574398,
+      "gbytes_per_s": 34.573916
+    },
+    {
+      "thread_count": 1,
+      "dim1": 4096,
+      "dim2": 512,
+      "time_s": 0.000652020,
+      "gflops": 6.432784,
+      "gbytes_per_s": 25.837931
+    },
+    {
+      "thread_count": 1,
+      "dim1": 4096,
+      "dim2": 1024,
+      "time_s": 0.001123284,
+      "gflops": 7.467932,
+      "gbytes_per_s": 29.937362
+    },
+    {
+      "thread_count": 1,
+      "dim1": 4096,
+      "dim2": 2048,
+      "time_s": 0.002396328,
+      "gflops": 7.001219,
+      "gbytes_per_s": 28.039060
+    },
+    {
+      "thread_count": 1,
+      "dim1": 4096,
+      "dim2": 4096,
+      "time_s": 0.005873016,
+      "gflops": 5.713322,
+      "gbytes_per_s": 22.870027
+    }
+  ]
+}
+}</script>
+<script type="application/json" class="bmb-result">{"file": "results/dgemv-openblas-4.json", "result":
+{
+  "version": "1.4.0",
+  "backend": "openblas",
+  "blas": "OpenBLAS 0.3.26 NO_LAPACKE DYNAMIC_ARCH NO_AFFINITY Haswell MAX_THREADS=64",
+  "verified": true,
+  "layout": "row",
+  "date": "2026-10-09T14:37:45Z",
+  "machine": {
+    "cpu": "Intel(R) Core(TM) Ultra 7 155U",
+    "logical_cpus": 14,
+    "numa_nodes": 1,
+    "caches": [
+      {"level": 1, "type": "data", "size_bytes": 49152},
+      {"level": 1, "type": "instruction", "size_bytes": 65536},
+      {"level": 2, "type": "unified", "size_bytes": 2097152},
+      {"level": 3, "type": "unified", "size_bytes": 12582912}
+    ],
+    "os": "Linux 6.6.87.1-microsoft-standard-WSL2 x86_64"
+  },
+  "routine": "dgemv",
+  "dim1_label": "Matrix dim1 (M)",
+  "dim2_label": "Matrix dim2 (N)",
+  "results": [
+    {
+      "thread_count": 1,
+      "dim1": 256,
+      "dim2": 256,
+      "time_s": 0.000008620,
+      "gflops": 15.206050,
+      "gbytes_per_s": 61.536982
+    },
+    {
+      "thread_count": 1,
+      "dim1": 256,
+      "dim2": 512,
+      "time_s": 0.000015740,
+      "gflops": 16.654462,
+      "gbytes_per_s": 67.138298
+    },
+    {
+      "thread_count": 1,
+      "dim1": 256,
+      "dim2": 1024,
+      "time_s": 0.000061788,
+      "gflops": 8.485272,
+      "gbytes_per_s": 34.139962
+    },
+    {
+      "thread_count": 1,
+      "dim1": 256,
+      "dim2": 2048,
+      "time_s": 0.000102410,
+      "gflops": 10.239000,
+      "gbytes_per_s": 41.155981
+    },
+    {
+      "thread_count": 1,
+      "dim1": 256,
+      "dim2": 4096,
+      "time_s": 0.000277952,
+      "gflops": 7.545015,
+      "gbytes_per_s": 30.312687
+    },
+    {
+      "thread_count": 1,
+      "dim1": 512,
+      "dim2": 256,
+      "time_s": 0.000011185,
+      "gflops": 23.437889,
+      "gbytes_per_s": 94.667099
+    },
+    {
+      "thread_count": 1,
+      "dim1": 512,
+      "dim2": 512,
+      "time_s": 0.000026306,
+      "gflops": 19.930358,
+      "gbytes_per_s": 80.188550
+    },
+    {
+      "thread_count": 1,
+      "dim1": 512,
+      "dim2": 1024,
+      "time_s": 0.000071019,
+      "gflops": 14.764725,
+      "gbytes_per_s": 59.289599
+    },
+    {
+      "thread_count": 1,
+      "dim1": 512,
+      "dim2": 2048,
+      "time_s": 0.000284448,
+      "gflops": 7.372708,
+      "gbytes_per_s": 29.577230
+    },
+    {
+      "thread_count": 1,
+      "dim1": 512,
+      "dim2": 4096,
+      "time_s": 0.000549876,
+      "gflops": 7.627727,
+      "gbytes_per_s": 30.585397
+    },
+    {
+      "thread_count": 1,
+      "dim1": 1024,
+      "dim2": 256,
+      "time_s": 0.000025960,
+      "gflops": 20.195994,
+      "gbytes_per_s": 81.493991
+    },
+    {
+      "thread_count": 1,
+      "dim1": 1024,
+      "dim2": 512,
+      "time_s": 0.000095803,
+      "gflops": 10.945127,
+      "gbytes_per_s": 43.994280
+    },
+    {
+      "thread_count": 1,
+      "dim1": 1024,
+      "dim2": 1024,
+      "time_s": 0.000210737,
+      "gflops": 9.951513,
+      "gbytes_per_s": 39.922671
+    },
+    {
+      "thread_count": 1,
+      "dim1": 1024,
+      "dim2": 2048,
+      "time_s": 0.000533752,
+      "gflops": 7.858151,
+      "gbytes_per_s": 31.493997
+    },
+    {
+      "thread_count": 1,
+      "dim1": 1024,
+      "dim2": 4096,
+      "time_s": 0.001190004,
+      "gflops": 7.049227,
+      "gbytes_per_s": 28.238211
+    },
+    {
+      "thread_count": 1,
+      "dim1": 2048,
+      "dim2": 256,
+      "time_s": 0.000110802,
+      "gflops": 9.463511,
+      "gbytes_per_s": 38.168264
+    },
+    {
+      "thread_count": 1,
+      "dim1": 2048,
+      "dim2": 512,
+      "time_s": 0.000218710,
+      "gflops": 9.588734,
+      "gbytes_per_s": 38.523488
+    },
+    {
+      "thread_count": 1,
+      "dim1": 2048,
+      "dim2": 1024,
+      "time_s": 0.000585540,
+      "gflops": 7.163138,
+      "gbytes_per_s": 28.722506
+    },
+    {
+      "thread_count": 1,
+      "dim1": 2048,
+      "dim2": 2048,
+      "time_s": 0.001141453,
+      "gflops": 7.349061,
+      "gbytes_per_s": 29.439306
+    },
+    {
+      "thread_count": 1,
+      "dim1": 2048,
+      "dim2": 4096,
+      "time_s": 0.002459860,
+      "gflops": 6.820395,
+      "gbytes_per_s": 27.308221
+    },
+    {
+      "thread_count": 1,
+      "dim1": 4096,
+      "dim2": 256,
+      "time_s": 0.000382708,
+      "gflops": 5.479770,
+      "gbytes_per_s": 22.095676
+    },
+    {
+      "thread_count": 1,
+      "dim1": 4096,
+      "dim2": 512,
+      "time_s": 0.000591930,
+      "gflops": 7.085811,
+      "gbytes_per_s": 28.460879
+    },
+    {
+      "thread_count": 1,
+      "dim1": 4096,
+      "dim2": 1024,
+      "time_s": 0.001146717,
+      "gflops": 7.315325,
+      "gbytes_per_s": 29.325596
+    },
+    {
+      "thread_count": 1,
+      "dim1": 4096,
+      "dim2": 2048,
+      "time_s": 0.003110894,
+      "gflops": 5.393053,
+      "gbytes_per_s": 21.598545
+    },
+    {
+      "thread_count": 1,
+      "dim1": 4096,
+      "dim2": 4096,
+      "time_s": 0.005807038,
+      "gflops": 5.778235,
+      "gbytes_per_s": 23.129870
+    }
+  ]
+}
+}</script>
+<script>
+(function () {
+  "use strict";
+
+  /* ------------------------------------------------------------------ *
+   * Small helpers. Everything that comes from a result file goes into  *
+   * the page through textContent, never innerHTML: labels are whatever *
+   * someone typed after --label.                                       *
+   * ------------------------------------------------------------------ */
+
+  var SVGNS = "http://www.w3.org/2000/svg";
+
+  function el(tag, cls, text) {
+    var e = document.createElement(tag);
+    if (cls) { e.className = cls; }
+    if (text !== undefined && text !== null) { e.textContent = String(text); }
+    return e;
+  }
+
+  function sv(tag, attrs, cls) {
+    var e = document.createElementNS(SVGNS, tag);
+    var k;
+    for (k in attrs) {
+      if (Object.prototype.hasOwnProperty.call(attrs, k)) { e.setAttribute(k, attrs[k]); }
+    }
+    if (cls) { e.setAttribute("class", cls); }
+    return e;
+  }
+
+  function uniqSorted(values) {
+    var seen = {};
+    var out = [];
+    values.forEach(function (v) {
+      if (!seen[v]) { seen[v] = true; out.push(v); }
+    });
+    return out.sort(function (a, b) { return a - b; });
+  }
+
+  function fmtRate(v) {
+    if (v >= 100) { return v.toFixed(0); }
+    if (v >= 10) { return v.toFixed(1); }
+    return v.toFixed(2);
+  }
+
+  /* Sizes are counts of elements or matrix dimensions, swept by doubling,
+   * so binary suffixes keep the axis readable: 16384 is "16K". */
+  function fmtSize(n) {
+    if (n >= 1048576 && n % 1048576 === 0) { return (n / 1048576) + "M"; }
+    if (n >= 1024 && n % 1024 === 0) { return (n / 1024) + "K"; }
+    return n.toLocaleString("en-US");
+  }
+
+  function fmtBytes(n) {
+    if (n % 1073741824 === 0) { return (n / 1073741824) + "G"; }
+    if (n % 1048576 === 0) { return (n / 1048576) + "M"; }
+    if (n % 1024 === 0) { return (n / 1024) + "K"; }
+    return n + "B";
+  }
+
+  function fmtTime(s) {
+    if (s < 1e-6) { return (s * 1e9).toFixed(1) + " ns"; }
+    if (s < 1e-3) { return (s * 1e6).toFixed(2) + " µs"; }
+    if (s < 1) { return (s * 1e3).toFixed(2) + " ms"; }
+    return s.toFixed(3) + " s";
+  }
+
+  function plural(n, word) {
+    return n + " " + word + (n === 1 || /s$/.test(word) ? "" : "s");
+  }
+
+  /* ------------------------------------------------------------------ *
+   * aarch64 kernels report implementer and part codes rather than a    *
+   * model name, and the data keeps them raw on purpose: the CPU string *
+   * is part of the series key, so it must never change form (#1,       *
+   * decision 4). Naming is for display only -- a missing entry here    *
+   * just shows the codes.                                              *
+   * ------------------------------------------------------------------ */
+
+  var ARM_PARTS = {
+    "0x41": { "0xd0c": "Arm Neoverse-N1", "0xd40": "Arm Neoverse-V1",
+              "0xd49": "Arm Neoverse-N2", "0xd4f": "Arm Neoverse-V2" },
+    "0x46": { "0x001": "Fujitsu A64FX" }
+  };
+
+  function cpuName(cpu) {
+    var m = /^implementer (0x[0-9a-f]+), part (0x[0-9a-f]+)$/i.exec(cpu || "");
+    if (m) {
+      var vendor = ARM_PARTS[m[1].toLowerCase()];
+      var name = vendor && vendor[m[2].toLowerCase()];
+      if (name) { return name; }
+    }
+    return cpu || "unknown CPU";
+  }
+
+  var LEVEL = {
+    dasum: 1, daxpy: 1, dcopy: 1, ddot: 1, dnrm2: 1, dscal: 1, dswap: 1,
+    saxpy: 1, sdot: 1,
+    dgemv: 2, dger: 2, dsymv: 2, dsyr: 2, dsyr2: 2, dtrmv: 2, dtrsv: 2,
+    sgemv: 2,
+    dgemm: 3, dsymm: 3, dsyrk: 3, dsyr2k: 3, dtrmm: 3, dtrsm: 3,
+    sgemm: 3, cgemm: 3, zgemm: 3
+  };
+
+  /* Routines by level, then by operation, its precisions side by side
+   * in BLAS order (#6): sgemm, dgemm, cgemm, zgemm, then dsymm. */
+  var PRECISION = "sdcz";
+
+  function routineCompare(a, b) {
+    function key(name) {
+      var p = PRECISION.indexOf(name.charAt(0));
+      return p < 0 ? [name, 9] : [name.slice(1), p];
+    }
+    var ka = key(a.name), kb = key(b.name);
+    return (a.level - b.level) || (ka[0] < kb[0] ? -1 : ka[0] > kb[0] ? 1 : ka[1] - kb[1]);
+  }
+
+  /* ------------------------------------------------------------------ *
+   * The model. Everything from here to the view is pure -- no DOM --   *
+   * and is exposed as window.bmbReport, which is what the unit tests   *
+   * (test_report.js) exercise.                                         *
+   *                                                                    *
+   * A series is routine + identity, where the identity is backend +    *
+   * BLAS version string + CPU + label (#1, decision 1). Files sharing  *
+   * a series merge into one curve; a point measured in more than one   *
+   * file keeps the fastest, as the benchmarks already do between       *
+   * samples, and the duplicate is recorded so the page can say so.     *
+   * ------------------------------------------------------------------ */
+
+  function shortBlas(blas) { return blas.split(/\s+/).slice(0, 2).join(" "); }
+
+  /* entries: [{file, result}], result being one benchmark's JSON. Returns
+   * {identities, routines, problems}, identities in colour-slot order and
+   * routines by level then name. A malformed entry becomes a problem and
+   * takes nothing else down with it. */
+  function buildModel(entries) {
+    var problems = [];
+    var identities = {};
+    var identityOrder = [];
+    var routines = {};
+
+    function identityOf(r) {
+      var machine = r.machine || {};
+      /* --layout (#7): a column-major run is a series of its own. Files
+       * without the field -- vector routines, results from before 1.4 --
+       * were row-major, so they stay in the same series as row ones. */
+      var layout = r.layout === "col" ? "col" : "row";
+      var key = [r.backend, r.blas || "", machine.cpu || "", r.label || "", layout].join("\u0001");
+      var id = identities[key];
+      if (!id) {
+        id = identities[key] = {
+          key: key, backend: r.backend || "unknown", blas: r.blas || "",
+          cpu: machine.cpu || "", label: r.label || "", layout: layout, machine: machine,
+          versions: {}, dates: [], files: [], verifiedFiles: [], frequencies: []
+        };
+        identityOrder.push(id);
+      }
+      return id;
+    }
+
+    function addResult(file, r) {
+      var id = identityOf(r);
+      var routine = routines[r.routine];
+      var series, i;
+
+      id.versions[r.version] = true;
+      if (r.date) { id.dates.push(r.date); }
+      if (id.files.indexOf(file) < 0) { id.files.push(file); }
+      if (r.verified === true && id.verifiedFiles.indexOf(file) < 0) { id.verifiedFiles.push(file); }
+      var freq = frequencyText(r.machine || {});
+      if (freq && id.frequencies.indexOf(freq) < 0) { id.frequencies.push(freq); }
+
+      if (!routine) {
+        routine = routines[r.routine] = {
+          name: r.routine, level: LEVEL[r.routine] || 0,
+          dim1Label: r.dim1_label || "dim1", dim2Label: r.dim2_label || null,
+          series: {}, seriesOrder: [], duplicates: []
+        };
+      }
+      series = routine.series[id.key];
+      if (!series) {
+        series = routine.series[id.key] = { identity: id, points: {} };
+        routine.seriesOrder.push(series);
+      }
+
+      for (i = 0; i < r.results.length; i++) {
+        var row = r.results[i];
+        var p = {
+          threads: row.thread_count, d1: row.dim1,
+          d2: (row.dim2 === undefined) ? null : row.dim2,
+          time: row.time_s, gflops: row.gflops, gbs: row.gbytes_per_s,
+          mean: row.mean_s, stddev: row.stddev_s, max: row.max_s, median: row.median_s,
+          calls: row.calls_per_sample, file: file, verified: r.verified === true
+        };
+        var pkey = p.threads + "x" + p.d1 + "x" + p.d2;
+        var prev = series.points[pkey];
+        if (prev) {
+          var fast = (p.time < prev.time) ? p : prev;
+          var slow = (fast === p) ? prev : p;
+          routine.duplicates.push({ series: series, point: fast, kept: fast.file,
+                                    other: slow.file, gap: (slow.time / fast.time - 1) * 100 });
+          /* Every run is kept on the point drawn, the fastest (#4): the
+           * charts show their spread and the comparison tests it. */
+          fast.runs = prev.runs.concat([p]);
+          series.points[pkey] = fast;
+        } else {
+          p.runs = [p];
+          series.points[pkey] = p;
+        }
+      }
+    }
+
+    entries.forEach(function (entry, n) {
+      var name = (entry && entry.file) || "result " + (n + 1);
+      if (!entry || !entry.result || !entry.result.routine || !Array.isArray(entry.result.results)) {
+        problems.push(name + " could not be read: it is not a benchmark result");
+        return;
+      }
+      addResult(entry.file, entry.result);
+    });
+
+    /* Legend names: the backend alone when that is unambiguous, then only
+     * as much of label, library version and CPU as it takes to tell series
+     * of the same backend apart. */
+    identityOrder.forEach(function (id) {
+      var same = identityOrder.filter(function (o) { return o.backend === id.backend; });
+      var parts = [id.backend];
+      function differs(f) {
+        return same.some(function (o) { return f(o) !== f(id); });
+      }
+      if (same.length > 1) {
+        if (differs(function (o) { return o.label; }) && id.label) { parts.push(id.label); }
+        if (differs(function (o) { return shortBlas(o.blas); }) && id.blas) { parts.push(shortBlas(id.blas)); }
+        if (differs(function (o) { return o.cpu; })) { parts.push(cpuName(id.cpu)); }
+        if (differs(function (o) { return o.layout; }) && id.layout === "col") { parts.push("column-major"); }
+      }
+      id.name = parts.join(" · ");
+    });
+
+    /* Colour slots in a fixed order, assigned once for the whole page so a
+     * series keeps its colour in every chart and under every selector.
+     * OpenBLAS first, as the default reference (#1, decision 2). Past eight
+     * there is no honest ninth colour: those series are listed, not drawn. */
+    identityOrder.sort(function (a, b) {
+      var ao = a.backend === "openblas" ? 0 : 1;
+      var bo = b.backend === "openblas" ? 0 : 1;
+      if (ao !== bo) { return ao - bo; }
+      return a.name < b.name ? -1 : (a.name > b.name ? 1 : 0);
+    });
+    identityOrder.forEach(function (id, i) { id.slot = (i < 8) ? i + 1 : 0; });
+
+    var routineOrder = Object.keys(routines).map(function (k) { return routines[k]; });
+    routineOrder.sort(routineCompare);
+    routineOrder.forEach(function (rt) {
+      rt.seriesOrder.sort(function (a, b) { return identityOrder.indexOf(a.identity) - identityOrder.indexOf(b.identity); });
+    });
+
+    return { identities: identityOrder, routines: routineOrder, problems: problems };
+  }
+
+  function pointsOf(series) {
+    return Object.keys(series.points).map(function (k) { return series.points[k]; });
+  }
+
+  function threadCounts(series) {
+    return uniqSorted(pointsOf(series).map(function (p) { return p.threads; }));
+  }
+
+  /* Default thread count: the highest one every series measured, or a
+   * library measured only at 1 thread would vanish from the default view
+   * (#1, decision 3). If none is shared, the highest overall. */
+  function defaultThreads(rt) {
+    var all = uniqSorted([].concat.apply([], rt.seriesOrder.map(threadCounts)));
+    var shared = all.filter(function (t) {
+      return rt.seriesOrder.every(function (s) { return threadCounts(s).indexOf(t) >= 0; });
+    });
+    return { all: all, shared: shared, initial: shared.length ? shared[shared.length - 1] : all[all.length - 1] };
+  }
+
+  /* The ratio reference (#1, decision 2): OpenBLAS when there is one --
+   * buildModel already puts it first -- otherwise the first series by
+   * legend name; never the order of the files, which the shell sorts by
+   * name. Only series that have something to be compared with qualify. */
+  function comparable(identities, routines) {
+    return identities.filter(function (id) {
+      return id.slot && routines.some(function (rt) {
+        return rt.seriesOrder.length >= 2 && rt.seriesOrder.some(function (s) { return s.identity === id; });
+      });
+    });
+  }
+
+  /* A routine the chosen reference was not measured for compares against
+   * its own default instead. */
+  function referenceFor(rt, reference) {
+    var mine = rt.seriesOrder.map(function (s) { return s.identity; });
+    return (reference && mine.indexOf(reference) >= 0) ? reference : mine[0];
+  }
+
+  /* --verify: whether a series' results were checked against a reference
+   * before they were timed. A series merges files, which may differ. */
+  function verificationText(id) {
+    var n = id.files.length, v = id.verifiedFiles.length;
+    if (v === 0) { return "no"; }
+    if (v === n) { return "yes"; }
+    return v + " of " + plural(n, "file");
+  }
+
+  /* The Verified columns only appear once some result was verified, so
+   * that a report of older results does not fill up with "no". */
+  function anyVerified(identities) {
+    return identities.some(function (id) { return id.verifiedFiles.length > 0; });
+  }
+
+  /* The conditions the CPU frequency ran under, as the C side records them
+   * (#3): "performance, turbo off"; "" when the machine exposed neither.
+   * They are not part of the series key, so files from versions that did
+   * not record them still merge with newer ones; a series whose files ran
+   * under different conditions lists each, so that the merge shows. */
+  function frequencyText(machine) {
+    var parts = [];
+    if (machine.governor) { parts.push(machine.governor); }
+    if (machine.turbo === true) { parts.push("turbo on"); }
+    if (machine.turbo === false) { parts.push("turbo off"); }
+    return parts.join(", ");
+  }
+
+  /* Like Verified, the Frequency column only appears once some file
+   * recorded one: virtual machines usually expose nothing. */
+  function anyFrequency(identities) {
+    return identities.some(function (id) { return id.frequencies.length > 0; });
+  }
+
+  function colour(id) { return "var(--s" + id.slot + ")"; }
+
+  /* ------------------------------------------------------------------ *
+   * Repeated runs (#4). Several files can measure the same point of a  *
+   * series: the fastest is the point drawn, as with a single run, and  *
+   * the others say how far it reproduces. Whether two series differ   *
+   * beyond that is a Mann-Whitney U test on their runs' times: it      *
+   * assumes no distribution, which timings, skewed by interruptions,   *
+   * do not follow.                                                     *
+   * ------------------------------------------------------------------ */
+
+  var ALPHA = 0.05;
+  var EXACT_SPLITS = 20000;
+
+  function median(xs) {
+    var s = xs.slice().sort(function (a, b) { return a - b; });
+    var h = Math.floor(s.length / 2);
+    return s.length % 2 ? s[h] : (s[h - 1] + s[h]) / 2;
+  }
+
+  function choose(n, k) {
+    var c = 1, i;
+    for (i = 1; i <= k; i++) { c = c * (n - k + i) / i; }
+    return Math.round(c);
+  }
+
+  /* Ranks from 1, ties sharing the mean of the ranks they span. */
+  function midRanks(xs) {
+    var order = xs.map(function (v, i) { return i; }).sort(function (a, b) { return xs[a] - xs[b]; });
+    var r = new Array(xs.length), i = 0, j, k;
+    while (i < order.length) {
+      j = i;
+      while (j + 1 < order.length && xs[order[j + 1]] === xs[order[i]]) { j++; }
+      for (k = i; k <= j; k++) { r[order[k]] = (i + j) / 2 + 1; }
+      i = j + 1;
+    }
+    return r;
+  }
+
+  /* The standard normal's upper tail (Abramowitz and Stegun 7.1.26, to
+   * about 1e-7, far finer than a 0.05 threshold needs). */
+  function normalTail(z) {
+    var t = 1 / (1 + 0.3275911 * Math.abs(z / Math.SQRT2));
+    var erf = 1 - t * (0.254829592 + t * (-0.284496736 + t * (1.421413741 +
+              t * (-1.453152027 + t * 1.061405429)))) * Math.exp(-z * z / 2);
+    return z >= 0 ? (1 - erf) / 2 : (1 + erf) / 2;
+  }
+
+  /* Two-sided Mann-Whitney U of a against b: u is a's U, and p the chance
+   * of a U at least as far from its mean if both came from one
+   * distribution. Exact -- every way of splitting the pooled ranks,
+   * counted -- up to EXACT_SPLITS splits; past that, the normal
+   * approximation with the tie and continuity corrections. */
+  function mannWhitney(a, b) {
+    var n1 = a.length, n2 = b.length, n = n1 + n2;
+    var r = midRanks(a.concat(b));
+    var u = r.slice(0, n1).reduce(function (s, v) { return s + v; }, 0) - n1 * (n1 + 1) / 2;
+    var mean = n1 * n2 / 2, dev = Math.abs(u - mean) - 1e-9;
+    if (choose(n, n1) <= EXACT_SPLITS) {
+      var hit = 0, total = 0;
+      (function pick(from, left, sum) {
+        if (left === 0) {
+          total++;
+          if (Math.abs(sum - n1 * (n1 + 1) / 2 - mean) >= dev) { hit++; }
+          return;
+        }
+        for (var i = from; i <= n - left; i++) { pick(i + 1, left - 1, sum + r[i]); }
+      })(0, n1, 0);
+      return { u: u, p: hit / total, exact: true };
+    }
+    var ties = {}, t = 0;
+    r.forEach(function (v) { ties[v] = (ties[v] || 0) + 1; });
+    Object.keys(ties).forEach(function (k) { t += ties[k] * ties[k] * ties[k] - ties[k]; });
+    var sd = Math.sqrt(n1 * n2 / 12 * ((n + 1) - t / (n * (n - 1))));
+    if (sd === 0) { return { u: u, p: 1, exact: false }; }
+    var z = Math.max(0, Math.abs(u - mean) - 0.5) / sd;
+    return { u: u, p: Math.min(1, 2 * normalTail(z)), exact: false };
+  }
+
+  /* The smallest p any n1 runs against n2 can give: all of one below all
+   * of the other. 3 against 3 gives 0.1, so no difference could ever be
+   * told from noise with them. */
+  function minP(n1, n2) { return 2 / choose(n1 + n2, n1); }
+
+  /* How a series' runs at a point compare with the reference's: "faster"
+   * or "slower" beyond noise, "noise" when not, "few" when there are too
+   * few runs for any outcome to reach ALPHA. Times, so lower is faster. */
+  function noiseVerdict(times, refTimes) {
+    if (!times.length || !refTimes.length || minP(times.length, refTimes.length) >= ALPHA) {
+      return { verdict: "few", p: null };
+    }
+    var t = mannWhitney(times, refTimes);
+    if (t.p >= ALPHA) { return { verdict: "noise", p: t.p }; }
+    return { verdict: median(times) < median(refTimes) ? "faster" : "slower", p: t.p };
+  }
+
+  /* A point's runs, as the charts show them: how many, the median and the
+   * slowest of `field` (a rate, so the slowest is the lowest). */
+  function runSpread(p, field) {
+    var v = (p.runs || [p]).map(function (q) { return q[field]; }).filter(function (x) { return x !== undefined; });
+    return { n: v.length, median: median(v), slowest: Math.min.apply(null, v) };
+  }
+
+  function runTimes(p) { return (p.runs || [p]).map(function (q) { return q.time; }); }
+
+  /* ------------------------------------------------------------------ *
+   * The line chart. One y axis, always (a second scale on the same     *
+   * plot makes any crossing between curves an accident of scales);     *
+   * 2px lines, 8px dots with a surface ring, hairline solid grid. The  *
+   * crosshair snaps to the nearest measured size and the tooltip lists *
+   * every series there; arrow keys do the same from the keyboard.      *
+   * ------------------------------------------------------------------ */
+
+  function niceStep(span, count) {
+    var raw = span / count;
+    var mag = Math.pow(10, Math.floor(Math.log(raw) / Math.LN10));
+    var err = raw / mag;
+    var step = mag;
+    if (err >= 7.5) { step = mag * 10; } else if (err >= 3.5) { step = mag * 5; } else if (err >= 1.5) { step = mag * 2; }
+    return step;
+  }
+
+  var clipCount = 0;
+
+  /* opt: title, subtitle, xLabel, yLabel, yUnit, series [{name, colour,
+   * points [{x, y, y2?, extra?}], ideal? [{x, y}]}], and optionally
+   * xFormat/xHead (ticks / tooltip heading), yFormat (tooltip value),
+   * yLog + yDomain + yTicks + yTickFormat, baseline, yHeadroom, markers. */
+  /* Log ticks, thinned by the room they take, not by how many there are:
+   * x0.8, x1 and x1.25 sit 16px apart on a narrow range and on top of each
+   * other on a wide one. Closest to x1 first, so the baseline always stays.
+   * sy maps a value to its pixel. */
+  function thinTicks(ticks, sy, gap) {
+    var kept = [];
+    ticks.slice().sort(function (a, b) {
+      return Math.abs(Math.log(a)) - Math.abs(Math.log(b));
+    }).forEach(function (t) {
+      if (kept.every(function (k) { return Math.abs(sy(k) - sy(t)) >= gap; })) { kept.push(t); }
+    });
+    return kept.sort(function (a, b) { return a - b; });
+  }
+
+  function lineChart(opt) {
+    var fig = el("figure", "chart card");
+    var cap = el("figcaption");
+    cap.appendChild(el("h3", null, opt.title));
+    if (opt.subtitle) { cap.appendChild(el("p", "sub", opt.subtitle)); }
+    fig.appendChild(cap);
+
+    var drawn = opt.series.filter(function (s) { return s.points.length > 0; });
+    var xFormat = opt.xFormat || fmtSize;
+    var xHead = opt.xHead || function (x) { return opt.xLabel + " " + x.toLocaleString("en-US"); };
+    var yFormat = opt.yFormat || function (v) { return fmtRate(v) + " " + opt.yUnit; };
+    var clipId = "bmb-clip-" + (++clipCount);
+
+    if (drawn.length >= 2) {
+      var legend = el("ul", "legend");
+      drawn.forEach(function (s) {
+        var li = el("li");
+        var key = el("span", "key");
+        key.style.background = s.colour;
+        li.appendChild(key);
+        li.appendChild(document.createTextNode(s.name));
+        legend.appendChild(li);
+      });
+      fig.appendChild(legend);
+    }
+
+    var plot = el("div", "plot");
+    fig.appendChild(plot);
+
+    function draw() {
+      plot.textContent = "";
+      var W = Math.max(300, plot.clientWidth || 600);
+      var H = 280;
+      var xs = uniqSorted([].concat.apply([], drawn.map(function (s) { return s.points.map(function (p) { return p.x; }); })));
+      var xmin = xs[0], xmax = xs[xs.length - 1];
+      var xlog = !opt.xLinear && xmax / xmin >= 8;
+
+      var labels = drawn.length <= 4 && opt.endLabels !== false;
+      var longest = labels ? Math.max.apply(null, drawn.map(function (s) { return s.name.length; })) : 0;
+      var m = { top: 24, right: labels ? Math.min(170, 16 + longest * 6.6) : 16, bottom: 40, left: 56 };
+      var iw = W - m.left - m.right;
+      var ih = H - m.top - m.bottom;
+
+      var lo, hi, ticks, tickFmt, sy;
+      if (opt.yLog) {
+        lo = opt.yDomain[0];
+        hi = opt.yDomain[1];
+        tickFmt = opt.yTickFormat;
+        sy = function (y) { return m.top + ih - ih * (Math.log(y / lo) / Math.log(hi / lo)); };
+        ticks = thinTicks(opt.yTicks, sy, 16);
+      } else {
+        var ymax = 0;
+        drawn.forEach(function (s) {
+          s.points.forEach(function (p) { ymax = Math.max(ymax, p.y, p.y2 || 0); });
+        });
+        var ystep = niceStep((ymax || 1) * (opt.yHeadroom || 1), 4);
+        lo = 0;
+        hi = Math.ceil((ymax * (opt.yHeadroom || 1.04)) / ystep) * ystep || ystep;
+        var decimals = Math.max(0, -Math.floor(Math.log(ystep) / Math.LN10 + 1e-9));
+        ticks = [];
+        for (var t = 0; t <= hi + ystep / 2; t += ystep) { ticks.push(t); }
+        tickFmt = function (v) { return v.toFixed(decimals); };
+        sy = function (y) { return m.top + ih - ih * (y / hi); };
+      }
+
+      function sx(x) {
+        if (xmin === xmax) { return m.left + iw / 2; }
+        if (xlog) { return m.left + iw * (Math.log(x / xmin) / Math.log(xmax / xmin)); }
+        return m.left + iw * ((x - xmin) / (xmax - xmin));
+      }
+
+      var svg = sv("svg", { width: W, height: H, viewBox: "0 0 " + W + " " + H, role: "img",
+                            tabindex: "0", "aria-label": opt.title + ". Exact values are in the raw data table." });
+      var defs = sv("defs", {});
+      var clip = sv("clipPath", { id: clipId });
+      clip.appendChild(sv("rect", { x: m.left, y: m.top, width: iw, height: ih }));
+      defs.appendChild(clip);
+      svg.appendChild(defs);
+
+      ticks.forEach(function (v) {
+        var py = Math.round(sy(v)) + 0.5;
+        svg.appendChild(sv("line", { x1: m.left, x2: m.left + iw, y1: py, y2: py },
+                           (opt.baseline === v) ? "axisline" : "gridline"));
+        var tt = sv("text", { x: m.left - 8, y: sy(v) + 4, "text-anchor": "end" }, "tick");
+        tt.textContent = tickFmt(v);
+        svg.appendChild(tt);
+      });
+      svg.appendChild(sv("line", { x1: m.left, x2: m.left + iw, y1: m.top + ih + 0.5, y2: m.top + ih + 0.5 }, "axisline"));
+      var yt = sv("text", { x: 0, y: 12 }, "axis-title");
+      yt.textContent = opt.yLabel;
+      svg.appendChild(yt);
+
+      var xt_ = xs;
+      if (xs.length > 10) {
+        var every = Math.ceil(xs.length / 10);
+        xt_ = xs.filter(function (v, i) { return i % every === 0 || i === xs.length - 1; });
+      }
+      xt_.forEach(function (x) {
+        var tx = sv("text", { x: sx(x), y: m.top + ih + 18, "text-anchor": "middle" }, "tick");
+        tx.textContent = xFormat(x);
+        svg.appendChild(tx);
+      });
+      var xt = sv("text", { x: m.left + iw / 2, y: H - 4, "text-anchor": "middle" }, "axis-title");
+      xt.textContent = opt.xLabel + (xlog ? ", log scale" : "");
+      svg.appendChild(xt);
+
+      (opt.markers || []).forEach(function (mk) {
+        if (mk.x <= xmin || mk.x >= xmax) { return; }
+        var px = Math.round(sx(mk.x)) + 0.5;
+        svg.appendChild(sv("line", { x1: px, x2: px, y1: m.top, y2: m.top + ih }, "marker-line"));
+        var ml = sv("text", { x: px + 4, y: m.top + 10 }, "marker-label");
+        ml.textContent = mk.label;
+        svg.appendChild(ml);
+      });
+
+      function path(pts, f) {
+        return pts.map(function (p, i) { return (i ? "L" : "M") + sx(p.x) + "," + sy(f ? f(p) : p.y); }).join("");
+      }
+
+      drawn.forEach(function (s) {
+        var pts = s.points.slice().sort(function (a, b) { return a.x - b.x; });
+        if (s.ideal && s.ideal.length > 1) {
+          var ideal = sv("path", { d: path(s.ideal.slice().sort(function (a, b) { return a.x - b.x; })),
+                                   "clip-path": "url(#" + clipId + ")" }, "ideal");
+          ideal.style.stroke = s.colour;
+          svg.appendChild(ideal);
+        }
+        var banded = pts.filter(function (p) { return p.y2 !== undefined; });
+        if (banded.length === pts.length && pts.length > 1) {
+          var band = sv("path", { d: path(pts) + pts.slice().reverse().map(function (p) {
+            return "L" + sx(p.x) + "," + sy(p.y2); }).join("") + "Z" }, "band");
+          band.style.fill = s.colour;
+          svg.appendChild(band);
+        }
+        if (pts.length > 1) {
+          var line = sv("path", { d: path(pts) }, "line");
+          line.style.stroke = s.colour;
+          svg.appendChild(line);
+        }
+        pts.forEach(function (p) {
+          var dot = sv("circle", { cx: sx(p.x), cy: sy(p.y), r: 4 }, p.hollow ? "dot hollow" : "dot");
+          if (p.hollow) { dot.style.stroke = s.colour; } else { dot.style.fill = s.colour; }
+          svg.appendChild(dot);
+          /* A word above the point, in ink: "slower" on a history. */
+          if (p.flag) {
+            var fl = sv("text", { x: sx(p.x), y: sy(p.y) - 10, "text-anchor": "middle" }, "marker-label");
+            fl.textContent = p.flag;
+            svg.appendChild(fl);
+          }
+        });
+      });
+
+      /* Direct labels at the line ends, but only when they stay apart:
+       * nudging colliding labels detaches them from their lines, so then
+       * the legend carries identity on its own. */
+      if (labels && drawn.length >= 2) {
+        var ends = drawn.map(function (s) {
+          var last = s.points.reduce(function (a, b) { return b.x > a.x ? b : a; });
+          return { s: s, y: sy(last.y), x: sx(last.x) };
+        }).sort(function (a, b) { return a.y - b.y; });
+        var apart = ends.every(function (e, i) { return i === 0 || e.y - ends[i - 1].y >= 14; });
+        if (apart) {
+          ends.forEach(function (e) {
+            var lt = sv("text", { x: e.x + 10, y: e.y + 4 }, "end-label");
+            lt.textContent = e.s.name;
+            svg.appendChild(lt);
+          });
+        }
+      }
+
+      var cross = sv("line", { y1: m.top, y2: m.top + ih, visibility: "hidden" }, "crosshair");
+      svg.appendChild(cross);
+      var hit = sv("rect", { x: m.left, y: m.top, width: iw, height: ih, fill: "transparent" });
+      svg.appendChild(hit);
+      plot.appendChild(svg);
+
+      var tip = el("div", "tooltip");
+      tip.style.display = "none";
+      plot.appendChild(tip);
+      var current = -1;
+
+      function show(i) {
+        if (i < 0 || i >= xs.length) { return; }
+        current = i;
+        var x = xs[i];
+        var px = Math.round(sx(x)) + 0.5;
+        cross.setAttribute("x1", px);
+        cross.setAttribute("x2", px);
+        cross.setAttribute("visibility", "visible");
+        tip.textContent = "";
+        tip.appendChild(el("div", "head", xHead(x)));
+        drawn.forEach(function (s) {
+          var p = s.points.filter(function (q) { return q.x === x; })[0];
+          if (!p) { return; }
+          var row = el("div", "row");
+          var key = el("span", "key");
+          key.style.background = s.colour;
+          row.appendChild(key);
+          row.appendChild(el("strong", null, yFormat(p.y)));
+          row.appendChild(el("span", "name", s.name + (p.extra ? " · " + p.extra : "")));
+          tip.appendChild(row);
+        });
+        tip.style.display = "block";
+        var left = px + 12;
+        if (left + tip.offsetWidth > W) { left = px - 12 - tip.offsetWidth; }
+        tip.style.left = Math.max(0, left) + "px";
+        tip.style.top = m.top + "px";
+      }
+      function hide() {
+        cross.setAttribute("visibility", "hidden");
+        tip.style.display = "none";
+      }
+      function nearest(clientX) {
+        var box = svg.getBoundingClientRect();
+        var px = clientX - box.left;
+        var best = 0;
+        xs.forEach(function (x, i) {
+          if (Math.abs(sx(x) - px) < Math.abs(sx(xs[best]) - px)) { best = i; }
+        });
+        return best;
+      }
+      hit.addEventListener("pointermove", function (ev) { show(nearest(ev.clientX)); });
+      hit.addEventListener("pointerleave", hide);
+      svg.addEventListener("focus", function () { show(current < 0 ? xs.length - 1 : current); });
+      svg.addEventListener("blur", hide);
+      svg.addEventListener("keydown", function (ev) {
+        if (ev.key === "ArrowLeft") { show(Math.max(0, current - 1)); ev.preventDefault(); }
+        if (ev.key === "ArrowRight") { show(Math.min(xs.length - 1, current + 1)); ev.preventDefault(); }
+        if (ev.key === "Escape") { hide(); }
+      });
+    }
+
+    fig.draw = draw;
+    charts.push(fig);
+    return fig;
+  }
+
+  var charts = [];
+
+  /* ------------------------------------------------------------------ *
+   * Chart 2: performance against size, at one thread count. With two  *
+   * dimensions: the one that varies is the X axis; if both vary, the   *
+   * diagonal -- square matrices -- and the other shapes are the        *
+   * heatmap's job (#1, decision 3).                                    *
+   * ------------------------------------------------------------------ */
+
+  function parens(label) {
+    var m = /\(([^)]*)\)/.exec(label || "");
+    return m ? m[1] : null;
+  }
+
+  function sliceForSize(rt, threads) {
+    var all = [];
+    rt.seriesOrder.forEach(function (s) {
+      pointsOf(s).forEach(function (p) { if (p.threads === threads) { all.push(p); } });
+    });
+    if (!rt.dim2Label) {
+      return { label: rt.dim1Label, pick: function (p) { return p.d1; }, keep: function () { return true; } };
+    }
+    var d1 = uniqSorted(all.map(function (p) { return p.d1; }));
+    var d2 = uniqSorted(all.map(function (p) { return p.d2; }));
+    if (d2.length === 1) {
+      return { label: rt.dim1Label, note: rt.dim2Label + " = " + d2[0].toLocaleString("en-US"),
+               pick: function (p) { return p.d1; }, keep: function () { return true; } };
+    }
+    if (d1.length === 1) {
+      return { label: rt.dim2Label, note: rt.dim1Label + " = " + d1[0].toLocaleString("en-US"),
+               pick: function (p) { return p.d2; }, keep: function () { return true; } };
+    }
+    var a = parens(rt.dim1Label), b = parens(rt.dim2Label);
+    var grid = all.some(function (p) { return p.d1 !== p.d2; });
+    return { label: (a && b) ? "Size (" + a + "=" + b + ")" : rt.dim1Label + " = " + rt.dim2Label,
+             note: grid ? "square matrices only; the other shapes are in the heatmap" : "square matrices",
+             pick: function (p) { return p.d1; }, keep: function (p) { return p.d1 === p.d2; } };
+  }
+
+  /* Where a sweep leaves each data cache. The working set at a point is
+   * the minimum traffic the benchmark itself declared (GB/s x time), so
+   * the markers follow each routine's own byte count rather than a copy
+   * of it here. Drawn only when every series ran on the same caches. */
+  function cacheMarkers(seriesList, slice) {
+    var first = seriesList[0];
+    if (!first) { return []; }
+    var caches = (first.identity.machine.caches || []).filter(function (c) { return c.type !== "instruction"; });
+    var sig = JSON.stringify(caches);
+    if (!caches.length || seriesList.some(function (s) {
+      return JSON.stringify((s.identity.machine.caches || []).filter(function (c) { return c.type !== "instruction"; })) !== sig;
+    })) { return []; }
+    var pts = first.points.filter(function (p) { return p.gbs; }).sort(function (a, b) { return slice.pick(a) - slice.pick(b); });
+    var out = [];
+    caches.forEach(function (c) {
+      var i;
+      for (i = 0; i + 1 < pts.length; i++) {
+        var w0 = pts[i].gbs * 1e9 * pts[i].time, w1 = pts[i + 1].gbs * 1e9 * pts[i + 1].time;
+        if (w0 <= c.size_bytes && c.size_bytes < w1) {
+          var x0 = slice.pick(pts[i]), x1 = slice.pick(pts[i + 1]);
+          var f = Math.log(c.size_bytes / w0) / Math.log(w1 / w0);
+          out.push({ x: Math.exp(Math.log(x0) + f * Math.log(x1 / x0)),
+                     label: "L" + c.level + (c.type === "data" ? "d" : "") + " " + fmtBytes(c.size_bytes) });
+          break;
+        }
+      }
+    });
+    return out;
+  }
+
+  /* The points chart 2 plots at one thread count, per drawable series. */
+  function sizeData(rt, threads) {
+    var slice = sliceForSize(rt, threads);
+    var list = rt.seriesOrder.filter(function (s) { return s.identity.slot > 0; }).map(function (s) {
+      return { series: s, identity: s.identity,
+               points: pointsOf(s).filter(function (p) { return p.threads === threads && slice.keep(p); }) };
+    });
+    var xs = uniqSorted([].concat.apply([], list.map(function (it) { return it.points.map(slice.pick); })));
+    return { slice: slice, list: list, xs: xs };
+  }
+
+  function sizeCharts(rt, threads) {
+    var data = sizeData(rt, threads);
+    var slice = data.slice, list = data.list, xs = data.xs;
+    if (xs.length < 2) {
+      return { list: list, slice: slice,
+               empty: "Only one size was measured at " + plural(threads, "thread") + ": the summary and the raw data table have the number." };
+    }
+    var sub = plural(threads, "thread") + (slice.note ? " · " + slice.note : "");
+    var markers = cacheMarkers(list, slice);
+    var out = [];
+
+    function build(field, title, unit) {
+      var runsBand = false, meanBand = false;
+      var series = list.map(function (s) {
+        var pts = s.points.filter(function (p) { return p[field] !== undefined; });
+        var repeated = pts.some(function (p) { return runSpread(p, field).n > 1; });
+        return {
+          name: s.identity.name, colour: colour(s.identity),
+          points: pts.map(function (p) {
+            var q = { x: slice.pick(p), y: p[field] };
+            if (repeated) {
+              /* Repeated runs (#4): the band runs from the fastest run,
+               * the one drawn, down to the slowest. */
+              var sp = runSpread(p, field);
+              q.y2 = sp.slowest;
+              if (sp.n > 1) { q.extra = sp.n + " runs: median " + fmtRate(sp.median) + ", slowest " + fmtRate(sp.slowest); }
+              runsBand = true;
+            } else if (p.mean) {
+              /* With -s, from the fastest sample (the reported figure)
+               * down to the mean: how stable the measurement was. */
+              q.y2 = p[field] * p.time / p.mean;
+              meanBand = true;
+            }
+            return q;
+          })
+        };
+      });
+      if (!series.some(function (s) { return s.points.length; })) { return; }
+      var bands = [runsBand ? "band: fastest to slowest run" : "", meanBand ? "band: fastest sample to mean" : ""]
+        .filter(function (b) { return b; });
+      out.push(lineChart({ title: title, subtitle: sub + (bands.length ? " · " + bands.join(" · ") : ""),
+                           xLabel: slice.label, yLabel: unit, yUnit: unit, series: series, markers: markers }));
+    }
+    build("gflops", "Performance against size", "GFLOP/s");
+    build("gbs", "Bandwidth against size", "GB/s");
+    return { charts: out, list: list, slice: slice };
+  }
+
+
+  /* The figure a routine is judged by: GFLOP/s, or GB/s for the two that
+   * do no arithmetic (dcopy, dswap). */
+  function metricField(rt) {
+    var flops = rt.seriesOrder.some(function (s) {
+      return pointsOf(s).some(function (p) { return p.gflops !== undefined; });
+    });
+    return flops ? "gflops" : "gbs";
+  }
+  function metricUnit(field) { return field === "gflops" ? "GFLOP/s" : "GB/s"; }
+
+  function sizeText(d1, d2) {
+    return d2 === null ? d1.toLocaleString("en-US") : d1.toLocaleString("en-US") + " × " + d2.toLocaleString("en-US");
+  }
+
+  /* ------------------------------------------------------------------ *
+   * Chart 3: thread scaling, at the largest size measured at every     *
+   * thread count, so each point on a curve is the same problem. The    *
+   * dashed line is ideal linear scaling from the lowest thread count;  *
+   * the gap to it is the parallel efficiency, which the tooltip gives. *
+   * ------------------------------------------------------------------ */
+
+  function threadData(rt) {
+    var field = metricField(rt);
+    var list = rt.seriesOrder.filter(function (s) { return s.identity.slot > 0 && threadCounts(s).length >= 2; });
+    if (!list.length) { return null; }
+
+    function sizeKey(p) { return p.d1 + "x" + p.d2; }
+    function complete(s) {
+      var ts = threadCounts(s);
+      var by = {};
+      pointsOf(s).forEach(function (p) {
+        if (p[field] === undefined) { return; }
+        var k = sizeKey(p);
+        (by[k] = by[k] || { d1: p.d1, d2: p.d2, at: {} }).at[p.threads] = p;
+      });
+      return Object.keys(by).map(function (k) { return by[k]; }).filter(function (e) {
+        return ts.every(function (t) { return e.at[t]; });
+      });
+    }
+    function largest(entries) {
+      var square = entries.filter(function (e) { return e.d2 === null || e.d1 === e.d2; });
+      var pool = square.length ? square : entries;
+      return pool.slice().sort(function (a, b) { return b.d1 * (b.d2 || 1) - a.d1 * (a.d2 || 1); })[0];
+    }
+
+    var per = list.map(complete);
+    var common = per[0].filter(function (e) {
+      return per.every(function (arr) { return arr.some(function (f) { return sizeKey(f) === sizeKey(e); }); });
+    });
+    var chosen = common.length ? largest(common) : null;
+    var notes = [];
+    var series = list.map(function (s, i) {
+      var entry = chosen ? per[i].filter(function (e) { return sizeKey(e) === sizeKey(chosen); })[0] : largest(per[i]);
+      if (!entry) {
+        notes.push(s.identity.name + " has no size measured at every one of its thread counts, so it is not in the thread-scaling chart.");
+        return { identity: s.identity, size: null, points: [], ideal: [] };
+      }
+      var ts = Object.keys(entry.at).map(Number).sort(function (a, b) { return a - b; });
+      var t0 = ts[0], y0 = entry.at[t0][field];
+      return {
+        identity: s.identity, size: { d1: entry.d1, d2: entry.d2 },
+        points: ts.map(function (t) {
+          var y = entry.at[t][field];
+          return { x: t, y: y, efficiency: y / (y0 * t / t0) };
+        }),
+        ideal: ts.map(function (t) { return { x: t, y: y0 * t / t0 }; })
+      };
+    });
+    return { field: field, chosen: chosen ? { d1: chosen.d1, d2: chosen.d2 } : null, series: series, notes: notes };
+  }
+
+  function threadChart(rt) {
+    var data = threadData(rt);
+    if (!data) { return null; }
+    var unit = metricUnit(data.field);
+    var series = data.series.map(function (x) {
+      return {
+        name: x.identity.name + (data.chosen || !x.size ? "" : " (" + sizeText(x.size.d1, x.size.d2) + ")"),
+        colour: colour(x.identity),
+        points: x.points.map(function (p) { return { x: p.x, y: p.y, extra: Math.round(100 * p.efficiency) + "% of ideal" }; }),
+        ideal: x.ideal
+      };
+    });
+    if (!series.some(function (x) { return x.points.length; })) { return { notes: data.notes }; }
+    return {
+      notes: data.notes,
+      chart: lineChart({
+        title: "Thread scaling",
+        subtitle: (data.chosen ? "at " + sizeText(data.chosen.d1, data.chosen.d2) : "each series at its largest size") +
+                  " · dashed: ideal linear scaling",
+        xLabel: "Threads", yLabel: unit, yUnit: unit, series: series, yHeadroom: 1.2,
+        xFormat: function (x) { return String(x); },
+        xHead: function (x) { return plural(x, "thread"); }
+      })
+    };
+  }
+
+  /* ------------------------------------------------------------------ *
+   * Chart 4: each series relative to a reference, on the same slice as *
+   * chart 2. Log scale centred on x1: on a linear axis "2x slower"     *
+   * fits between 0 and 1 while "2x faster" spans 1 to 2, which squashes *
+   * slowness (#1, decision 2).                                          *
+   * ------------------------------------------------------------------ */
+
+  /* list: sizeData's list. A ratio only exists where the series and the
+   * reference measured the same point; a series with none is a note. */
+  function ratioData(rt, list, slice, threads, ref) {
+    var field = metricField(rt);
+    var refItem = list.filter(function (it) { return it.identity === ref; })[0];
+    if (!refItem || list.length < 2) { return null; }
+    var at = {};
+    refItem.points.forEach(function (p) { if (p[field]) { at[p.d1 + "x" + p.d2] = p; } });
+
+    var notes = [];
+    var worst = 1;
+    var repeated = false, few = 0;
+    var series = list.filter(function (it) { return it !== refItem; }).map(function (it) {
+      var pts = [];
+      it.points.forEach(function (p) {
+        var r = at[p.d1 + "x" + p.d2];
+        if (r && p[field] !== undefined) {
+          var v = p[field] / r[field];
+          var times = runTimes(p), refTimes = runTimes(r);
+          var q = { x: slice.pick(p), y: v };
+          worst = Math.max(worst, v, 1 / v);
+          if (times.length > 1 || refTimes.length > 1) {
+            /* Beyond noise or not (#4): a hollow point is not. */
+            var nv = noiseVerdict(times, refTimes);
+            var runs = times.length + " and " + refTimes.length + " runs";
+            repeated = true;
+            q.verdict = nv.verdict;
+            q.hollow = nv.verdict === "noise";
+            if (nv.verdict === "few") {
+              few++;
+              q.extra = "too few runs to tell from noise (" + runs + ")";
+            } else {
+              /* The direction comes from the runs' medians, which can
+               * disagree with the ratio drawn from the fastest runs. */
+              q.extra = (q.hollow ? "within noise" : nv.verdict + " beyond noise (median of the runs)") +
+                        ", p = " + nv.p.toFixed(3) + " (" + runs + ")";
+            }
+          }
+          pts.push(q);
+        }
+      });
+      if (!pts.length) {
+        notes.push(it.identity.name + " has no point in common with " + ref.name + " at " +
+                   plural(threads, "thread") + ", so it is not in the comparison chart.");
+      }
+      return { identity: it.identity, points: pts };
+    });
+    if (repeated) {
+      notes.push("Each ratio is tested against run-to-run noise: a Mann-Whitney U test on the runs of both series " +
+                 "(two-sided, p < " + ALPHA + "). A hollow point is within the noise.");
+    }
+    if (few) {
+      notes.push(plural(few, "point") + " had too few runs to tell from noise: it takes 4 runs of each series, " +
+                 "or 3 against 5, before any difference can reach p < " + ALPHA + ".");
+    }
+    var xs = uniqSorted([].concat.apply([], series.map(function (x) { return x.points.map(function (p) { return p.x; }); })));
+    return { field: field, series: series, notes: notes, worst: worst, xs: xs };
+  }
+
+  /* ------------------------------------------------------------------ *
+   * Chart 4b: the history of one library (#9). Series of the same      *
+   * library, machine, label and storage order that differ only by the  *
+   * library's version, three or more of them: their performance at one *
+   * point, version after version, and where a version is slower than   *
+   * the one before beyond run-to-run noise. Two versions are already   *
+   * the comparison chart's.                                            *
+   * ------------------------------------------------------------------ */
+
+  var HISTORY_MIN = 3;
+
+  /* The library's own version in its version string: the first dotted
+   * number ("OpenBLAS 0.3.26 NO_LAPACKE ..." -> "0.3.26"); "" if none. */
+  function versionOf(blas) {
+    var m = /\d+(?:\.\d+)+/.exec(blas || "");
+    return m ? m[0] : "";
+  }
+
+  /* Dotted numbers compared number by number, so 0.3.9 comes before
+   * 0.3.26; a version comes before none. */
+  function compareVersions(a, b) {
+    if (!a || !b) { return a ? -1 : (b ? 1 : 0); }
+    var x = a.split("."), y = b.split("."), i;
+    for (i = 0; i < Math.max(x.length, y.length); i++) {
+      var d = (parseInt(x[i] || "0", 10)) - (parseInt(y[i] || "0", 10));
+      if (d) { return d; }
+    }
+    return 0;
+  }
+
+  /* Groups of identities that differ only by version, oldest first: by
+   * version, then, where that does not decide, by the earliest date
+   * measured. Only groups of HISTORY_MIN or more. */
+  function historyGroups(identities) {
+    var groups = {}, order = [];
+    identities.forEach(function (id) {
+      var key = [id.backend, id.cpu, id.label, id.layout].join("\u0001");
+      if (!groups[key]) { groups[key] = []; order.push(key); }
+      groups[key].push(id);
+    });
+    function first(id) { return id.dates.slice().sort()[0] || ""; }
+    return order.map(function (k) { return groups[k]; }).filter(function (g) {
+      return g.length >= HISTORY_MIN;
+    }).map(function (g) {
+      return g.slice().sort(function (a, b) {
+        return compareVersions(versionOf(a.blas), versionOf(b.blas)) || (first(a) < first(b) ? -1 : (first(a) > first(b) ? 1 : 0));
+      });
+    });
+  }
+
+  /* The history of one group in one routine at one thread count: the
+   * largest point every version measured there, and each version's value
+   * at it, tested against the version before. null when the routine has
+   * fewer than HISTORY_MIN of the group's versions. */
+  function historyData(rt, group, threads) {
+    var field = metricField(rt);
+    var members = group.map(function (id) {
+      var s = rt.seriesOrder.filter(function (x) { return x.identity === id; })[0];
+      return s ? { identity: id, points: pointsOf(s).filter(function (p) { return p.threads === threads && p[field] !== undefined; }) } : null;
+    }).filter(function (m) { return m; });
+    if (members.length < HISTORY_MIN) { return null; }
+    /* Groups of one library differ by label, storage order or machine:
+     * the first two name it, the machine goes in the subtitle. */
+    var newest = members[members.length - 1].identity;
+    var name = [newest.backend].concat(newest.label ? [newest.label] : [],
+                                       newest.layout === "col" ? ["column-major"] : []).join(" · ");
+    var notes = [];
+    var absent = members.filter(function (m) { return !m.points.length; });
+    if (absent.length) {
+      notes.push("History of " + name + ": " + absent.map(function (m) { return versionOf(m.identity.blas) || m.identity.name; }).join(", ") +
+                 " not measured at " + plural(threads, "thread") + ".");
+    }
+    members = members.filter(function (m) { return m.points.length; });
+    if (members.length < HISTORY_MIN) { return { notes: notes }; }
+
+    function key(p) { return p.d1 + "x" + p.d2; }
+    var common = members[0].points.filter(function (p) {
+      return members.every(function (m) { return m.points.some(function (q) { return key(q) === key(p); }); });
+    });
+    if (!common.length) {
+      notes.push("History of " + name + ": its versions have no size in common at " + plural(threads, "thread") + ".");
+      return { notes: notes };
+    }
+    var at = common.reduce(function (a, b) {
+      return (b.d1 > a.d1 || (b.d1 === a.d1 && (b.d2 || 0) > (a.d2 || 0))) ? b : a;
+    });
+
+    var repeated = false, prev = null;
+    var points = members.map(function (m, i) {
+      var p = m.points.filter(function (q) { return key(q) === key(at); })[0];
+      var sp = runSpread(p, field);
+      var q = { x: i + 1, y: p[field], label: versionOf(m.identity.blas) || m.identity.name, identity: m.identity };
+      if (sp.n > 1) { repeated = true; }
+      if (prev) {
+        var nv = noiseVerdict(runTimes(p), runTimes(prev));
+        q.verdict = nv.verdict;
+        q.p = nv.p;
+        if (nv.verdict === "slower") { q.flag = "slower"; }
+      }
+      prev = p;
+      return q;
+    });
+    if (repeated) {
+      points.forEach(function (q) {
+        var p = members[q.x - 1].points.filter(function (r) { return key(r) === key(at); })[0];
+        q.y2 = runSpread(p, field).slowest;
+      });
+    }
+    notes.push(repeated
+      ? "History of " + name + ": each version is tested against the one before (Mann-Whitney U on their runs, two-sided, p < " +
+        ALPHA + "); \"slower\" marks a regression beyond noise."
+      : "History of " + name + ": measure each version several times, into separate files, to tell a regression from noise.");
+    return { name: name, cpu: cpuName(newest.cpu), field: field, threads: threads, d1: at.d1, d2: at.d2, points: points, notes: notes };
+  }
+
+  function historyChart(data) {
+    var id = data.points[data.points.length - 1].identity;
+    var labels = data.points.map(function (p) { return p.label; });
+    var unit = metricUnit(data.field);
+    return lineChart({
+      title: data.name + " version by version",
+      subtitle: (data.cpu ? data.cpu + " · " : "") + plural(data.threads, "thread") + " · " + sizeText(data.d1, data.d2) + " · oldest to newest",
+      xLabel: "Version", yLabel: unit, yUnit: unit, xLinear: true, endLabels: false,
+      xFormat: function (x) { return labels[x - 1]; },
+      xHead: function (x) { return data.name + " " + labels[x - 1]; },
+      series: [{
+        name: data.name, colour: id.slot ? colour(id) : "var(--ink-2)",
+        points: data.points.map(function (p) {
+          var q = { x: p.x, y: p.y };
+          if (p.y2 !== undefined) { q.y2 = p.y2; }
+          if (p.flag) { q.flag = p.flag; }
+          if (p.verdict && p.verdict !== "few") {
+            q.extra = (p.verdict === "noise" ? "within noise of" : p.verdict + " than") + " the version before, p = " + p.p.toFixed(3);
+          }
+          return q;
+        })
+      }]
+    });
+  }
+
+  /* The log axis spans the worst ratio either way, at least x0.8..x1.25. */
+  function ratioDomain(worst) {
+    var hi = Math.max(1.25, worst * 1.15);
+    return [1 / hi, hi];
+  }
+
+  /* x0.8 and x1.25 only while the axis is short enough to need them. */
+  function ratioTicks(dom) {
+    var ticks = [0.01, 0.02, 0.05, 0.1, 0.2, 0.5, 0.8, 1, 1.25, 2, 5, 10, 20, 50, 100]
+      .filter(function (t) { return t >= dom[0] && t <= dom[1]; });
+    if (ticks.length > 9) { ticks = ticks.filter(function (t) { return t !== 0.8 && t !== 1.25; }); }
+    return ticks;
+  }
+
+  function ratioChart(rt, list, slice, threads, ref) {
+    var data = ratioData(rt, list, slice, threads, ref);
+    if (!data) { return null; }
+    if (data.xs.length < 2) { return { notes: data.notes }; }
+    var dom = ratioDomain(data.worst);
+    var series = data.series.map(function (x) {
+      return { name: x.identity.name, colour: colour(x.identity), points: x.points };
+    });
+    var shown = series.filter(function (x) { return x.points.length; });
+    return {
+      notes: data.notes,
+      chart: lineChart({
+        /* One curve gets no legend, so the title has to say whose it is. */
+        title: (shown.length === 1 ? shown[0].name + " c" : "C") + "ompared with " + ref.name,
+        subtitle: plural(threads, "thread") + (slice.note ? " · " + slice.note : "") +
+                  " · " + ref.name + " = ×1, higher is faster",
+        xLabel: slice.label, yLabel: "× " + ref.name + " (log)", series: series,
+        yLog: true, yDomain: dom, baseline: 1,
+        yTicks: ratioTicks(dom),
+        yTickFormat: function (t) { return "×" + t; },
+        yFormat: function (v) { return "×" + v.toFixed(2); }
+      })
+    };
+  }
+
+  /* ------------------------------------------------------------------ *
+   * Chart 5: a heatmap per series, side by side, for routines whose    *
+   * two dimensions were swept as a grid -- it shows what a curve       *
+   * hides, tall-and-skinny against square. Every map shares one colour *
+   * scale, or the same dark cell would mean 40 GFLOP/s on one and 4 on *
+   * the next. One hue, light to dark, seven steps.                     *
+   * ------------------------------------------------------------------ */
+
+  var STEPS = 7;
+
+  function threadsWithGrid(rt) {
+    return uniqSorted([].concat.apply([], rt.seriesOrder.map(threadCounts))).filter(function (t) {
+      var pts = [].concat.apply([], rt.seriesOrder.map(function (s) {
+        return pointsOf(s).filter(function (p) { return p.threads === t; });
+      }));
+      return uniqSorted(pts.map(function (p) { return p.d1; })).length >= 2 &&
+             uniqSorted(pts.map(function (p) { return p.d2; })).length >= 2 &&
+             pts.some(function (p) { return p.d1 !== p.d2; });
+    });
+  }
+
+  /* null unless there is a grid to show: two sizes on each axis and at
+   * least one non-square shape (the -M diagonal alone is chart 2's). */
+  function heatData(rt, threads) {
+    if (!rt.dim2Label) { return null; }
+    var field = metricField(rt);
+    var list = rt.seriesOrder.filter(function (s) { return s.identity.slot > 0; });
+    var panels = list.map(function (s) {
+      return { s: s, cells: pointsOf(s).filter(function (p) { return p.threads === threads && p[field] !== undefined; }) };
+    }).filter(function (pn) { return pn.cells.length; });
+    var cells = [].concat.apply([], panels.map(function (pn) { return pn.cells; }));
+    var d1s = uniqSorted(cells.map(function (p) { return p.d1; }));
+    var d2s = uniqSorted(cells.map(function (p) { return p.d2; }));
+    if (d1s.length < 2 || d2s.length < 2 || !cells.some(function (p) { return p.d1 !== p.d2; })) { return null; }
+    var vmax = Math.max.apply(null, cells.map(function (p) { return p[field]; }));
+    return { field: field, panels: panels, d1s: d1s, d2s: d2s, vmax: vmax };
+  }
+
+  /* The colour step 1..STEPS of a value, on one scale shared by every map
+   * so that two maps can be compared cell by cell. */
+  function heatStep(v, vmax) { return Math.min(STEPS, Math.floor((v / vmax) * STEPS) + 1); }
+
+  function heatmapChart(rt, threads) {
+    var data = heatData(rt, threads);
+    if (!data) { return null; }
+    var field = data.field, panels = data.panels, d1s = data.d1s, d2s = data.d2s, vmax = data.vmax;
+    var unit = metricUnit(field);
+    function step(v) { return heatStep(v, vmax); }
+
+    var fig = el("figure", "chart card heat");
+    var cap = el("figcaption");
+    cap.appendChild(el("h3", null, "Shapes"));
+    cap.appendChild(el("p", "sub", plural(threads, "thread") + " · " + rt.dim1Label + " by " + rt.dim2Label +
+                       " · one colour scale for every map"));
+    fig.appendChild(cap);
+    var scale = el("div", "scale");
+    scale.appendChild(el("span", null, "0"));
+    var steps = el("span", "steps");
+    for (var k = 1; k <= STEPS; k++) {
+      var sw = el("span");
+      sw.style.background = "var(--h" + k + ")";
+      steps.appendChild(sw);
+    }
+    scale.appendChild(steps);
+    scale.appendChild(el("span", null, fmtRate(vmax) + " " + unit));
+    fig.appendChild(scale);
+    var row = el("div", "panels");
+    fig.appendChild(row);
+
+    function draw() {
+      row.textContent = "";
+      var avail = Math.max(280, row.clientWidth || 600);
+      var pw = Math.max(260, Math.min(440, Math.floor((avail - 24 * (panels.length - 1)) / panels.length)));
+      panels.forEach(function (pn) {
+        var box = el("div", "panel plot");
+        box.style.width = pw + "px";
+        var h4 = el("h4");
+        if (panels.length > 1) {
+          var dot = el("span", "swatch");
+          dot.style.background = colour(pn.s.identity);
+          h4.appendChild(dot);
+        }
+        h4.appendChild(document.createTextNode(pn.s.identity.name));
+        box.appendChild(h4);
+
+        var m = { top: 18, right: 8, bottom: 40, left: 52 };
+        var iw = pw - m.left - m.right;
+        var cw = iw / d2s.length;
+        var ch = Math.max(18, Math.min(cw, 44));
+        var ih = ch * d1s.length;
+        var H = m.top + ih + m.bottom;
+        var svg = sv("svg", { width: pw, height: H, viewBox: "0 0 " + pw + " " + H, role: "img", tabindex: "0",
+                              "aria-label": "Heatmap of " + unit + " for " + pn.s.identity.name + ". Exact values are in the raw data table." });
+        var yt = sv("text", { x: m.left - 8, y: 11, "text-anchor": "end" }, "axis-title");
+        yt.textContent = parens(rt.dim1Label) || "dim1";
+        svg.appendChild(yt);
+
+        var at = {};
+        pn.cells.forEach(function (p) { at[p.d1 + "x" + p.d2] = p; });
+        var rects = [];
+        d1s.forEach(function (d1, i) {
+          var y = m.top + (d1s.length - 1 - i) * ch;
+          var ty = sv("text", { x: m.left - 8, y: y + ch / 2 + 4, "text-anchor": "end" }, "tick");
+          ty.textContent = fmtSize(d1);
+          svg.appendChild(ty);
+          d2s.forEach(function (d2, j) {
+            var p = at[d1 + "x" + d2];
+            if (!p) { return; }
+            /* The 2px surface gap between cells, never a border. */
+            var r = sv("rect", { x: m.left + j * cw + 1, y: y + 1, width: Math.max(1, cw - 2), height: Math.max(1, ch - 2), rx: 2 }, "cell");
+            r.style.fill = "var(--h" + step(p[field]) + ")";
+            r.bmb = { p: p, i: i, j: j };
+            rects.push(r);
+            svg.appendChild(r);
+          });
+        });
+        d2s.forEach(function (d2, j) {
+          if (d2s.length > 10 && j % Math.ceil(d2s.length / 10) !== 0) { return; }
+          var tx = sv("text", { x: m.left + j * cw + cw / 2, y: m.top + ih + 16, "text-anchor": "middle" }, "tick");
+          tx.textContent = fmtSize(d2);
+          svg.appendChild(tx);
+        });
+        var xt = sv("text", { x: m.left + iw / 2, y: H - 4, "text-anchor": "middle" }, "axis-title");
+        xt.textContent = parens(rt.dim2Label) || "dim2";
+        svg.appendChild(xt);
+        box.appendChild(svg);
+
+        var tip = el("div", "tooltip");
+        tip.style.display = "none";
+        box.appendChild(tip);
+        var active = null;
+        function show(r) {
+          if (active) { active.classList.remove("active"); }
+          active = r;
+          r.classList.add("active");
+          var p = r.bmb.p;
+          tip.textContent = "";
+          tip.appendChild(el("div", "head", sizeText(p.d1, p.d2)));
+          var line = el("div", "row");
+          line.appendChild(el("strong", null, fmtRate(p[field]) + " " + unit));
+          line.appendChild(el("span", "name", fmtTime(p.time)));
+          tip.appendChild(line);
+          tip.style.display = "block";
+          var left = Number(r.getAttribute("x")) + cw + 4;
+          if (left + tip.offsetWidth > pw) { left = Number(r.getAttribute("x")) - tip.offsetWidth - 4; }
+          tip.style.left = Math.max(0, left) + "px";
+          tip.style.top = (Number(r.getAttribute("y")) + 20) + "px";
+        }
+        function hide() {
+          if (active) { active.classList.remove("active"); }
+          active = null;
+          tip.style.display = "none";
+        }
+        rects.forEach(function (r) { r.addEventListener("pointerenter", function () { show(r); }); });
+        svg.addEventListener("pointerleave", hide);
+        svg.addEventListener("focus", function () { if (rects.length) { show(active || rects[rects.length - 1]); } });
+        svg.addEventListener("blur", hide);
+        svg.addEventListener("keydown", function (ev) {
+          if (!active) { return; }
+          var di = { ArrowUp: 1, ArrowDown: -1 }[ev.key] || 0;
+          var dj = { ArrowRight: 1, ArrowLeft: -1 }[ev.key] || 0;
+          if (!di && !dj) { if (ev.key === "Escape") { hide(); } return; }
+          var want = rects.filter(function (r) { return r.bmb.i === active.bmb.i + di && r.bmb.j === active.bmb.j + dj; })[0];
+          if (want) { show(want); }
+          ev.preventDefault();
+        });
+        row.appendChild(box);
+      });
+    }
+    fig.draw = draw;
+    charts.push(fig);
+    return fig;
+  }
+
+  /* What test_report.js checks. Not an interface for anything else: the
+   * page itself is the product, and these may change with it. */
+  window.bmbReport = {
+    buildModel: buildModel, pointsOf: pointsOf, threadCounts: threadCounts,
+    defaultThreads: defaultThreads, comparable: comparable, referenceFor: referenceFor,
+    verificationText: verificationText, anyVerified: anyVerified,
+    frequencyText: frequencyText, anyFrequency: anyFrequency,
+    median: median, mannWhitney: mannWhitney, minP: minP, noiseVerdict: noiseVerdict,
+    runSpread: runSpread, ALPHA: ALPHA,
+    versionOf: versionOf, compareVersions: compareVersions, historyGroups: historyGroups, historyData: historyData,
+    cpuName: cpuName, plural: plural, fmtRate: fmtRate, fmtSize: fmtSize,
+    fmtBytes: fmtBytes, fmtTime: fmtTime, metricField: metricField,
+    sliceForSize: sliceForSize, sizeData: sizeData, cacheMarkers: cacheMarkers,
+    ratioData: ratioData, ratioDomain: ratioDomain, ratioTicks: ratioTicks,
+    thinTicks: thinTicks, threadData: threadData, threadsWithGrid: threadsWithGrid,
+    heatData: heatData, heatStep: heatStep, STEPS: STEPS
+  };
+
+  /* ------------------------------------------------------------------ *
+   * Page.                                                              *
+   * ------------------------------------------------------------------ */
+
+  var meta = {};
+  try { meta = JSON.parse(document.getElementById("bmb-meta").textContent); } catch (e) { meta = {}; }
+
+  /* Each result is its own block, parsed on its own, so one bad file
+   * cannot take the others down with it. */
+  var problems = [];
+  var entries = [];
+  Array.prototype.forEach.call(document.querySelectorAll("script.bmb-result"), function (node, n) {
+    try {
+      entries.push(JSON.parse(node.textContent));
+    } catch (e) {
+      problems.push("result " + (n + 1) + " could not be read: " + e.message);
+    }
+  });
+  var model = buildModel(entries);
+  problems = problems.concat(model.problems);
+  var identityOrder = model.identities;
+  var routineOrder = model.routines;
+
+  var root = document.getElementById("bmb-report");
+  root.textContent = "";
+
+  var header = el("header");
+  header.appendChild(el("h1", null, "BLAS benchmark report"));
+  var nfiles = document.querySelectorAll("script.bmb-result").length;
+  header.appendChild(el("p", "sub", plural(nfiles, "result file") + " · " + plural(routineOrder.length, "routine") +
+    (meta.date ? " · generated " + meta.date.replace("T", " ").replace("Z", " UTC") : "") +
+    (meta.generator ? " by " + meta.generator : "")));
+  root.appendChild(header);
+
+  var candidates = comparable(identityOrder, routineOrder);
+  var reference = candidates[0] || null;
+  var sections = [];
+  if (candidates.length >= 2) {
+    var filters = el("div", "filters");
+    var flab = el("label", null, "Compare against ");
+    var fsel = el("select");
+    candidates.forEach(function (id, i) {
+      var o = el("option", null, id.name);
+      o.value = String(i);
+      fsel.appendChild(o);
+    });
+    fsel.addEventListener("change", function () {
+      reference = candidates[Number(fsel.value)];
+      sections.forEach(function (redraw) { redraw(); });
+    });
+    flab.appendChild(fsel);
+    filters.appendChild(flab);
+    root.appendChild(filters);
+  }
+
+
+  if (problems.length) {
+    var pb = el("div", "card problems");
+    pb.appendChild(el("h3", null, "Some results could not be read"));
+    var pl = el("ul", "notes");
+    problems.forEach(function (p) { pl.appendChild(el("li", null, p)); });
+    pb.appendChild(pl);
+    root.appendChild(pb);
+  }
+
+  /* ---- 1. Summary: a number answers "how fast does it go", so tiles ---- */
+  var summary = el("section");
+  var sh = el("div", "section-head");
+  sh.appendChild(el("h2", null, "Summary"));
+  sh.appendChild(el("p", "sub", "The best figure reached for each routine, across every series loaded."));
+  summary.appendChild(sh);
+  var tiles = el("div", "grid tiles");
+  routineOrder.forEach(function (rt) {
+    var best = null, bestSeries = null;
+    var field = "gflops", unit = "GFLOP/s";
+    var any = rt.seriesOrder.some(function (s) { return pointsOf(s).some(function (p) { return p.gflops !== undefined; }); });
+    if (!any) { field = "gbs"; unit = "GB/s"; }
+    rt.seriesOrder.forEach(function (s) {
+      pointsOf(s).forEach(function (p) {
+        if (p[field] !== undefined && (!best || p[field] > best[field])) { best = p; bestSeries = s; }
+      });
+    });
+    if (!best) { return; }
+    var tile = el("div", "card tile");
+    tile.appendChild(el("div", "label", rt.name));
+    var v = el("div", "value", fmtRate(best[field]) + " ");
+    v.appendChild(el("small", null, unit));
+    tile.appendChild(v);
+    var size = best.d2 === null ? best.d1.toLocaleString("en-US") : best.d1.toLocaleString("en-US") + " × " + best.d2.toLocaleString("en-US");
+    tile.appendChild(el("div", "detail", bestSeries.identity.name + " · " + size + " · " + plural(best.threads, "thread")));
+    tiles.appendChild(tile);
+  });
+  summary.appendChild(tiles);
+
+  var prov = el("div", "card table-wrap");
+  prov.style.marginTop = "12px";
+  prov.appendChild(el("h3", null, "Where the results came from"));
+  var pt = el("table", "wrap");
+  var phead = el("tr");
+  var verifiedCol = anyVerified(identityOrder);
+  var frequencyCol = anyFrequency(identityOrder);
+  ["Series", "BLAS library", "CPU", "Caches"].concat(frequencyCol ? ["Frequency"] : [], ["OS", "Measured"], verifiedCol ? ["Verified"] : [], ["Files"]).forEach(function (h) {
+    var th = el("th", null, h);
+    if (h === "Verified") { th.title = "Each result checked against a reference before it was timed (bmb_<routine> --verify)"; }
+    if (h === "Frequency") { th.title = "The CPU frequency governor and turbo the results were measured under; several when the files of a series differ"; }
+    phead.appendChild(th);
+  });
+  var pthead = el("thead");
+  pthead.appendChild(phead);
+  pt.appendChild(pthead);
+  var pbody = el("tbody");
+  identityOrder.forEach(function (id) {
+    var tr = el("tr");
+    var name = el("td");
+    if (id.slot) {
+      var sw = el("span", "swatch");
+      sw.style.background = colour(id);
+      sw.style.marginRight = "6px";
+      name.appendChild(sw);
+    }
+    name.appendChild(document.createTextNode(id.name + (id.slot ? "" : " (not drawn: past eight series)")));
+    tr.appendChild(name);
+    tr.appendChild(el("td", null, id.blas || id.backend));
+    var cpu = el("td", null, cpuName(id.cpu) + (id.machine.logical_cpus ? ", " + plural(id.machine.logical_cpus, "CPU") : "") +
+      (id.machine.numa_nodes ? ", " + plural(id.machine.numa_nodes, "NUMA node") : ""));
+    if (cpuName(id.cpu) !== id.cpu && id.cpu) { cpu.title = id.cpu; }
+    tr.appendChild(cpu);
+    tr.appendChild(el("td", null, (id.machine.caches || []).map(function (c) {
+      return "L" + c.level + (c.type === "data" ? "d" : c.type === "instruction" ? "i" : "") + " " + fmtBytes(c.size_bytes);
+    }).join(", ")));
+    if (frequencyCol) { tr.appendChild(el("td", null, id.frequencies.join("; "))); }
+    tr.appendChild(el("td", null, id.machine.os || ""));
+    var dates = id.dates.slice().sort();
+    tr.appendChild(el("td", null, dates.length ? dates[0].slice(0, 10) + (dates[dates.length - 1].slice(0, 10) !== dates[0].slice(0, 10) ? " → " + dates[dates.length - 1].slice(0, 10) : "") : ""));
+    if (verifiedCol) { tr.appendChild(el("td", null, verificationText(id))); }
+    tr.appendChild(el("td", null, id.files.join(", ")));
+    pbody.appendChild(tr);
+  });
+  pt.appendChild(pbody);
+  prov.appendChild(pt);
+  summary.appendChild(prov);
+  root.appendChild(summary);
+
+  /* ---- one section per routine ---- */
+  routineOrder.forEach(function (rt) {
+    var sec = el("section");
+    sec.id = "routine-" + rt.name;
+    var head = el("div", "section-head");
+    head.appendChild(el("h2", null, rt.name));
+    head.appendChild(el("p", "sub", (rt.level ? "Level " + rt.level + " · " : "") + rt.dim1Label + (rt.dim2Label ? " × " + rt.dim2Label : "") +
+      " · " + plural(rt.seriesOrder.length, "series")));
+    sec.appendChild(head);
+
+    var dt = defaultThreads(rt);
+    var all = dt.all, initial = dt.initial;
+
+    var body = el("div");
+    var controls = null, select = null;
+    if (all.length > 1) {
+      controls = el("div", "controls");
+      var lab = el("label", null, "Threads ");
+      select = el("select");
+      all.forEach(function (t) {
+        var o = el("option", null, String(t));
+        o.value = String(t);
+        if (t === initial) { o.selected = true; }
+        select.appendChild(o);
+      });
+      lab.appendChild(select);
+      controls.appendChild(lab);
+      sec.appendChild(controls);
+    }
+    sec.appendChild(body);
+
+    function render(threads) {
+      body.textContent = "";
+      charts = charts.filter(function (c) { return document.body.contains(c); });
+      var grid = el("div", "grid charts");
+      var notes = [];
+      var made = [];
+
+      var res = sizeCharts(rt, threads);
+      if (res.empty) { body.appendChild(el("p", "empty", res.empty)); }
+      made = made.concat(res.charts || []);
+
+      var rc = ratioChart(rt, res.list, res.slice, threads, referenceFor(rt, reference));
+      if (rc) {
+        if (rc.chart) { made.push(rc.chart); }
+        notes = notes.concat(rc.notes);
+      }
+      historyGroups(identityOrder).forEach(function (g) {
+        var hd = historyData(rt, g, threads);
+        if (!hd) { return; }
+        if (hd.points) { made.push(historyChart(hd)); }
+        notes = notes.concat(hd.notes);
+      });
+      var tc = threadChart(rt);
+      if (tc) {
+        if (tc.chart) { made.push(tc.chart); }
+        notes = notes.concat(tc.notes);
+      }
+      var hm = heatmapChart(rt, threads);
+      if (hm) { made.push(hm); }
+
+      /* The heatmap follows the thread selector, and a grid of shapes is
+       * often measured at one thread count only. Say where it is rather
+       * than let it be absent without explanation. */
+      if (!hm && rt.dim2Label) {
+        var gridAt = threadsWithGrid(rt).filter(function (t) { return t !== threads; });
+        if (gridAt.length) {
+          notes.push("The shapes heatmap needs a grid of sizes, which was measured at " +
+                     gridAt.map(function (t) { return plural(t, "thread"); }).join(", ") +
+                     " only: pick that in the selector to see it.");
+        }
+      }
+
+      made.forEach(function (c) { grid.appendChild(c); });
+      body.appendChild(grid);
+      made.forEach(function (c) { c.draw(); });
+
+      var missing = rt.seriesOrder.filter(function (s) { return threadCounts(s).indexOf(threads) < 0; });
+      if (missing.length) {
+        notes.push("Not measured at " + plural(threads, "thread") + ": " +
+                   missing.map(function (s) { return s.identity.name; }).join(", ") + ".");
+      }
+
+      var ul = el("ul", "notes");
+      notes.forEach(function (n) { ul.appendChild(el("li", null, n)); });
+
+      /* Points measured in more than one file: the fastest was kept, and
+       * the page says so with the gap, so that a run that did not
+       * reproduce does not go unnoticed (#1, decision 1). A handful are
+       * listed; more are summarised, with the full list one click away. */
+      var dups = rt.duplicates;
+      function dupText(d) {
+        return d.series.identity.name + ", " + sizeText(d.point.d1, d.point.d2) + " at " +
+               plural(d.point.threads, "thread") + ": drawn from " + d.kept + ", " + d.other + " was " +
+               d.gap.toFixed(0) + "% slower";
+      }
+      if (dups.length && dups.length <= 3) {
+        dups.forEach(function (d) { ul.appendChild(el("li", null, "Measured in more than one file — " + dupText(d) + ".")); });
+      } else if (dups.length) {
+        var worst = dups.reduce(function (a, b) { return b.gap > a.gap ? b : a; });
+        var li = el("li");
+        var det = el("details");
+        det.appendChild(el("summary", null, dups.length + " points were measured in more than one file; the fastest is drawn, the others are its runs. Largest gap: " +
+                                             worst.gap.toFixed(0) + "% (" + worst.series.identity.name + ", " +
+                                             sizeText(worst.point.d1, worst.point.d2) + ")."));
+        var inner = el("ul", "notes");
+        dups.forEach(function (d) { inner.appendChild(el("li", null, dupText(d) + ".")); });
+        det.appendChild(inner);
+        li.appendChild(det);
+        ul.appendChild(li);
+      }
+      if (ul.children.length) { body.appendChild(ul); }
+    }
+
+    if (select) { select.addEventListener("change", function () { render(Number(select.value)); }); }
+    root.appendChild(sec);
+    render(initial);
+    sections.push(function () { render(select ? Number(select.value) : initial); });
+  });
+
+  /* ---- 6. Raw data: every row, and the table view of every chart ---- */
+  var raw = el("section");
+  var det = el("details", "card");
+  var rows = [];
+  routineOrder.forEach(function (rt) {
+    rt.seriesOrder.forEach(function (s) {
+      pointsOf(s).forEach(function (p) {
+        (p.runs || [p]).forEach(function (q) { rows.push({ rt: rt, s: s, p: q }); });
+      });
+    });
+  });
+  det.appendChild(el("summary", null, "Raw data (" + plural(rows.length, "row") + ")"));
+  var cols = [
+    { h: "Routine", v: function (r) { return r.rt.name; } },
+    { h: "Series", v: function (r) { return r.s.identity.name; } },
+    { h: "Threads", n: true, v: function (r) { return r.p.threads; } },
+    { h: "dim1", n: true, v: function (r) { return r.p.d1; } },
+    { h: "dim2", n: true, v: function (r) { return r.p.d2; } },
+    { h: "Time", n: true, v: function (r) { return r.p.time; }, f: fmtTime },
+    { h: "GFLOP/s", n: true, v: function (r) { return r.p.gflops; }, f: fmtRate },
+    { h: "GB/s", n: true, v: function (r) { return r.p.gbs; }, f: fmtRate },
+    { h: "Mean", n: true, v: function (r) { return r.p.mean; }, f: fmtTime },
+    { h: "Std dev", n: true, v: function (r) { return r.p.stddev; }, f: fmtTime },
+    { h: "Max", n: true, v: function (r) { return r.p.max; }, f: fmtTime },
+    { h: "Calls/sample", n: true, v: function (r) { return r.p.calls; } },
+    { h: "Median", n: true, v: function (r) { return r.p.median; }, f: fmtTime },
+    { h: "Verified", v: function (r) { return verifiedCol ? (r.p.verified ? "yes" : "no") : undefined; } },
+    { h: "File", v: function (r) { return r.p.file; } }
+  ].filter(function (c) { return rows.some(function (r) { var v = c.v(r); return v !== undefined && v !== null; }); });
+
+  var wrap = el("div", "table-wrap");
+  var table = el("table");
+  var thead = el("thead");
+  var htr = el("tr");
+  var tbody = el("tbody");
+  var sortBy = -1, sortDir = 1;
+
+  function fill() {
+    tbody.textContent = "";
+    var sorted = rows.slice();
+    if (sortBy >= 0) {
+      var c = cols[sortBy];
+      sorted.sort(function (a, b) {
+        var x = c.v(a), y = c.v(b);
+        if (x === y) { return 0; }
+        if (x === undefined || x === null) { return 1; }
+        if (y === undefined || y === null) { return -1; }
+        return (x < y ? -1 : 1) * sortDir;
+      });
+    }
+    sorted.forEach(function (r) {
+      var tr = el("tr");
+      cols.forEach(function (c) {
+        var v = c.v(r);
+        tr.appendChild(el("td", c.n ? "num" : null, (v === undefined || v === null) ? "" : (c.f ? c.f(v) : (c.n ? v.toLocaleString("en-US") : v))));
+      });
+      tbody.appendChild(tr);
+    });
+  }
+
+  cols.forEach(function (c, i) {
+    var th = el("th", c.n ? "num" : null);
+    var b = el("button", null, c.h);
+    b.type = "button";
+    b.addEventListener("click", function () {
+      sortDir = (sortBy === i) ? -sortDir : 1;
+      sortBy = i;
+      Array.prototype.forEach.call(htr.children, function (x) { x.removeAttribute("aria-sort"); });
+      th.setAttribute("aria-sort", sortDir > 0 ? "ascending" : "descending");
+      fill();
+    });
+    th.appendChild(b);
+    htr.appendChild(th);
+  });
+  thead.appendChild(htr);
+  table.appendChild(thead);
+  table.appendChild(tbody);
+  wrap.appendChild(table);
+  det.appendChild(wrap);
+  raw.appendChild(det);
+  root.appendChild(raw);
+  fill();
+
+  /* Charts are drawn at the width they get, so text stays at its real size
+   * instead of being scaled with an SVG viewBox. */
+  var pending = null;
+  window.addEventListener("resize", function () {
+    if (pending) { clearTimeout(pending); }
+    pending = setTimeout(function () { charts.forEach(function (c) { if (document.body.contains(c)) { c.draw(); } }); }, 120);
+  });
+})();
+</script>
+</body>
+</html>
