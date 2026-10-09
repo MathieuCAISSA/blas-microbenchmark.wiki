@@ -10,7 +10,7 @@ This wiki holds what the documentation does not: results measured on real machin
 | What a run and a report look like | [Outputs](https://mathieucaissa.github.io/blas-microbenchmark/outputs.html) |
 | Building from git, the tests, CI, releases | [AGENTS.md](https://github.com/MathieuCAISSA/blas-microbenchmark/blob/main/AGENTS.md) and [doc/dev/](https://github.com/MathieuCAISSA/blas-microbenchmark/tree/main/doc/dev) |
 | What changed | [CHANGELOG.md](https://github.com/MathieuCAISSA/blas-microbenchmark/blob/main/CHANGELOG.md) and the [releases](https://github.com/MathieuCAISSA/blas-microbenchmark/releases) |
-| Bugs, ideas | the [issues](https://github.com/MathieuCAISSA/blas-microbenchmark/issues); what is planned, the [roadmap](https://github.com/users/MathieuCAISSA/projects) |
+| Bugs, ideas | the [issues](https://github.com/MathieuCAISSA/blas-microbenchmark/issues); what is planned, the [roadmap](https://github.com/users/MathieuCAISSA/projects/1) |
 
 ## In this wiki
 
