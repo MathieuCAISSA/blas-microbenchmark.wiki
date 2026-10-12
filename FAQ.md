@@ -4,7 +4,7 @@ Short answers, each pointing to the section of the manual that has the whole of 
 
 ### `configure` does not find my BLAS
 
-Name the library: `--with-blas-backend=openblas|blis|netlib|nvpl|armpl|flexiblas|mkl`. Then, if it is not in a standard place:
+Name the library: `--with-blas-backend=openblas|blis|netlib|nvpl|armpl|flexiblas|mkl` (`mkl` from 1.5.0). Then, if it is not in a standard place:
 
 - with a module loaded, `configure` reads the variables it sets (`OPENBLAS_ROOT`, `BLIS_INCDIR`, `ARMPL_LIBDIR`, `MKLROOT`, …);
 - otherwise, give the directories: `--with-blas-incpath=DIR` (the one holding `cblas.h`) and `--with-blas-libpath=DIR`.
